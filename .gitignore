@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Local data and generated artifacts
+data/
+storage/
+outputs/
+*.sqlite3
+*.db
+
+# macOS and editors
+.DS_Store
+.idea/
+.vscode/
+
+# JavaScript tooling reserved for future UI/workflows
+node_modules/
+.next/
+dist/
