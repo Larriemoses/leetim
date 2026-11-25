@@ -11,7 +11,7 @@
 - [x] Forced-429 router test
 - [ ] Add the three API keys and run the live provider smoke test
 - [ ] Create a Supabase project and apply the migration
-- [x] Connect local Ollama as the private fallback route
+- [ ] Reconsider an optional local inference route after the cloud product is deployed
 - [x] Install and verify the local embedding model
 - [ ] Install the local Qwen3 8B chat model
 
@@ -30,7 +30,7 @@
 - [ ] Client-isolated document stores with pgvector
 - [ ] One fixed Gemini embedding model per vector collection
 - [ ] Relevant chunk retrieval before Standard-tier writing
-- [x] Local Ollama provider plumbing for private client work and overflow
+- [ ] Optional local inference is deferred; the current product uses hosted cloud routes
 
 ## Current model decisions — 25 November 2026
 

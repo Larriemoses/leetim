@@ -126,7 +126,7 @@ button { color:inherit; }
 .connections-list article { display:grid; grid-template-columns:42px minmax(0,1fr) auto; align-items:center; gap:14px; padding:16px 18px; border-bottom:1px solid var(--line); animation:messageIn .3s ease-out both; }
 .connections-list article:last-child { border:0; }
 .connection-mark { width:36px; height:36px; display:grid; place-items:center; border:1px solid var(--line); border-radius:9px; color:var(--muted); background:var(--soft); font-weight:700; }
-.connection-mark.ollama { color:var(--text); }.connection-mark.gemini { color:var(--blue); }.connection-mark.groq { color:var(--red); }.connection-mark.openrouter { color:var(--green); }
+.connection-mark.gemini { color:var(--blue); }.connection-mark.groq { color:var(--red); }.connection-mark.openrouter { color:var(--green); }
 .connections-list strong { font-size:14px; }
 .connections-list p { margin:4px 0 0; color:var(--muted); font-size:12px; }
 .connection-state { padding:5px 8px; border:1px solid var(--line); border-radius:6px; color:var(--muted); font-size:11px; }

@@ -4,7 +4,7 @@ Leetim routes each job to an appropriate free-tier model while preserving one pr
 
 The browser interface includes a task composer, reusable brand and template library, structured flyer checks, and model-usage activity. Until Supabase is configured, library data stays in that browser; after configuration, the same screens store it in Supabase.
 
-The Connections screen reports readiness for Ollama, Gemini, Groq, OpenRouter, and Supabase without exposing credentials. Missing cloud keys are skipped safely, and Ollama is the final private fallback in every task tier.
+The Connections screen reports readiness for Gemini, Groq, OpenRouter, and Supabase without exposing credentials. Missing cloud keys are skipped safely and the router advances to the next configured cloud provider.
 
 ## Architecture
 
@@ -21,14 +21,14 @@ flowchart LR
   S --> D[Dashboard]
 ```
 
-Model IDs live only in `config/models.ts` and environment variables. A task remains on its configured tier and falls back only on HTTP 429 or 5xx errors. The same instructions, brand kit, template, examples, and output contract go to every model.
+Model IDs live only in `config/models.ts` and environment variables. A task remains on its configured tier and falls back when a provider is not configured, rate-limited, or unavailable. The same instructions, brand kit, template, examples, and output contract go to every model.
 
 ## Setup
 
 1. Install dependencies with `npm install`.
 2. Copy `.env.example` to `.env.local` and add provider keys.
 3. Run `npm run test:providers`; all configured providers should answer.
-4. Run the Supabase migration in `supabase/migrations/0001_initial.sql` and add its URL and service-role key.
+4. Run the Supabase migration in `supabase/migrations/0001_initial.sql` and add its URL and secret key (`sb_secret_...`). Legacy service-role keys are also supported.
 5. Start locally with `npm run dev`.
 
 Provider keys are read only by server code. Do not put secrets in variables prefixed with `NEXT_PUBLIC_`.
@@ -45,6 +45,6 @@ Flyer output is parsed as JSON and checked against its selected template. Produc
 
 ## Privacy
 
-Free AI tiers may retain or use submitted content under their respective terms. Use synthetic or personal data during development. Real client documents should use an approved paid plan or the future local Ollama route. Incoming email is untrusted text and cannot trigger an action.
+Free AI tiers may retain or use submitted content under their respective terms. Use synthetic or personal data during development, and review each provider's data policy before submitting real client documents. Incoming email is untrusted text and cannot trigger an action.
 
 See [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) for milestones and decisions.
