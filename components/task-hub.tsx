@@ -1,20 +1,29 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { taskConfig, type TaskName } from "@/lib/tasks";
 import { starterBrand, starterTemplate, type BrandKit, type ContentTemplate } from "@/lib/library";
 
-type View = "compose" | "library" | "activity";
+type View = "chat" | "library" | "activity";
 type Result = { content: string; provider: string; model: string; tier: string; fallbackUsed: boolean; durationMs: number; tokens: number; validation?: { valid: boolean; errors: string[]; reviewRequired: boolean } };
+type Message = { id: string; role: "user" | "assistant"; content: string; result?: Result; error?: boolean };
 type Run = { id: number; created_at: string; task: string; tier: string; provider: string; model: string; fallback_used: boolean; duration_ms: number; tokens: number };
 type Usage = { provider: string; model: string; requests: number; tokens: number };
 
 const libraryKey = "ai-task-hub-library-v1";
+const suggestions: { task: TaskName; title: string; prompt: string }[] = [
+  { task: "email_draft", title: "Draft a reply", prompt: "Draft a warm, concise reply to this email:" },
+  { task: "brand_post", title: "Write a brand post", prompt: "Write a social post announcing:" },
+  { task: "document_summary", title: "Summarise a document", prompt: "Summarise the following and list the key decisions:" },
+  { task: "complex_code", title: "Work through code", prompt: "Help me debug or build the following:" },
+];
 
 export function TaskHub() {
-  const [view, setView] = useState<View>("compose");
+  const [view, setView] = useState<View>("chat");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [task, setTask] = useState<TaskName>("email_draft");
   const [request, setRequest] = useState("");
+  const [messages, setMessages] = useState<Message[]>([]);
   const [brands, setBrands] = useState<BrandKit[]>([starterBrand]);
   const [templates, setTemplates] = useState<ContentTemplate[]>([starterTemplate]);
   const [brandId, setBrandId] = useState(starterBrand.id);
@@ -22,8 +31,6 @@ export function TaskHub() {
   const [storageMode, setStorageMode] = useState<"local" | "supabase">("local");
   const [runs, setRuns] = useState<Run[]>([]);
   const [usage, setUsage] = useState<Usage[]>([]);
-  const [result, setResult] = useState<Result | null>(null);
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const selected = taskConfig[task];
   const tasks = useMemo(() => Object.entries(taskConfig) as [TaskName, (typeof taskConfig)[TaskName]][], []);
@@ -55,8 +62,7 @@ export function TaskHub() {
       }
       if (dashboardResponse.ok) {
         const dashboardData = await dashboardResponse.json();
-        setRuns(dashboardData.runs ?? []);
-        setUsage(dashboardData.usage ?? []);
+        setRuns(dashboardData.runs ?? []); setUsage(dashboardData.usage ?? []);
       }
     }
     void loadInitialData();
@@ -74,96 +80,99 @@ export function TaskHub() {
     }
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault(); setLoading(true); setError(""); setResult(null);
+  function newChat() {
+    setMessages([]); setRequest(""); setView("chat"); setSidebarOpen(false);
+  }
+
+  function chooseSuggestion(suggestion: (typeof suggestions)[number]) {
+    setTask(suggestion.task); setRequest(suggestion.prompt);
+  }
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault();
+    const prompt = request.trim();
+    if (prompt.length < 3 || loading) return;
+    const userMessage: Message = { id: crypto.randomUUID(), role: "user", content: prompt };
+    setMessages((current) => [...current, userMessage]);
+    setRequest(""); setLoading(true);
     try {
       const response = await fetch("/api/run", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task, request, brandKit: selectedBrand ? JSON.stringify(selectedBrand) : undefined, template: selectedTemplate && task === "flyer_copy" ? JSON.stringify(selectedTemplate) : undefined }),
+        body: JSON.stringify({ task, request: prompt, brandKit: selectedBrand ? JSON.stringify(selectedBrand) : undefined, template: selectedTemplate && task === "flyer_copy" ? JSON.stringify(selectedTemplate) : undefined }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Task failed");
-      setResult(payload); void loadDashboard();
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Task failed"); }
-    finally { setLoading(false); }
+      setMessages((current) => [...current, { id: crypto.randomUUID(), role: "assistant", content: payload.content, result: payload }]);
+      void loadDashboard();
+    } catch (caught) {
+      setMessages((current) => [...current, { id: crypto.randomUUID(), role: "assistant", content: caught instanceof Error ? caught.message : "Task failed", error: true }]);
+    } finally { setLoading(false); }
   }
 
-  const totalRuns = usage.reduce((sum, item) => sum + item.requests, 0);
-  const totalTokens = usage.reduce((sum, item) => sum + item.tokens, 0);
-  const fallbacks = runs.filter((run) => run.fallback_used).length;
+  function handleComposerKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void submit(); }
+  }
 
-  return (
-    <main>
-      <header className="topbar">
-        <button className="brand brand-button" onClick={() => setView("compose")} type="button"><span className="brand-mark">AI</span><span>Task Hub</span></button>
-        <nav aria-label="Primary navigation">
-          {(["compose", "library", "activity"] as View[]).map((item) => <button className={view === item ? "nav-link active" : "nav-link"} key={item} onClick={() => setView(item)} type="button">{item}</button>)}
-        </nav>
-        <div className="privacy"><span className="privacy-dot" />Approval mode on</div>
+  return <div className="app-shell">
+    {sidebarOpen && <button className="scrim" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)} type="button" />}
+    <aside className={sidebarOpen ? "sidebar open" : "sidebar"}>
+      <div className="sidebar-head"><div className="logo"><span>AI</span><strong>Task Hub</strong></div><button className="sidebar-close" onClick={() => setSidebarOpen(false)} type="button" aria-label="Close sidebar">×</button></div>
+      <button className="new-chat" onClick={newChat} type="button"><span>＋</span> New chat</button>
+      <div className="sidebar-section"><p>Workspace</p><button className={view === "chat" ? "side-link active" : "side-link"} onClick={() => { setView("chat"); setSidebarOpen(false); }} type="button"><span className="side-icon">◯</span>Current chat</button><button className={view === "library" ? "side-link active" : "side-link"} onClick={() => { setView("library"); setSidebarOpen(false); }} type="button"><span className="side-icon">◇</span>Brand library</button><button className={view === "activity" ? "side-link active" : "side-link"} onClick={() => { setView("activity"); setSidebarOpen(false); }} type="button"><span className="side-icon">▥</span>Activity</button></div>
+      <div className="sidebar-section recent"><p>Task modes</p>{tasks.slice(0, 6).map(([key, item]) => <button className={task === key && view === "chat" ? "side-link active" : "side-link"} key={key} onClick={() => { setTask(key); setView("chat"); setSidebarOpen(false); }} type="button">{item.label}</button>)}</div>
+      <div className="sidebar-foot"><div><span className="status-dot" /><strong>Approval mode</strong></div><small>Nothing sends without you</small></div>
+    </aside>
+
+    <section className="main-pane">
+      <header className="chat-header">
+        <button className="menu-button" onClick={() => setSidebarOpen(true)} type="button" aria-label="Open sidebar">☰</button>
+        <div className="header-title"><strong>{view === "chat" ? "New conversation" : view === "library" ? "Brand library" : "Activity"}</strong>{view === "chat" && <span>{selected.tier} route</span>}</div>
+        {view === "chat" ? <select className="task-select" aria-label="Task mode" value={task} onChange={(event) => setTask(event.target.value as TaskName)}>{tasks.map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</select> : <button className="text-button" onClick={() => setView("chat")} type="button">Back to chat</button>}
       </header>
 
-      <section className="hero" id="top">
-        <div><p className="eyebrow">Your work, intelligently routed</p><h1>One request.<br /><em>The right model.</em></h1><p className="lede">Draft, plan, write, and summarise from one calm workspace. Every task uses the right level of intelligence while you keep final approval.</p></div>
-        <div className="stats" aria-label="Daily usage summary">
-          <Stat label="Runs today" value={storageMode === "supabase" ? String(totalRuns) : "Local"} note={storageMode === "supabase" ? `${totalTokens.toLocaleString()} tokens` : "Connect Supabase for metrics"} />
-          <Stat label="Fallbacks" value={storageMode === "supabase" ? String(fallbacks) : "—"} note="Backups are always labelled" />
-          <Stat label="Spend" value="$0" note="Free-tier routing" />
+      {view === "chat" && <div className="chat-view">
+        <div className="conversation" aria-live="polite">
+          {messages.length === 0 ? <Welcome onChoose={chooseSuggestion} /> : messages.map((message) => <ChatMessage key={message.id} message={message} />)}
+          {loading && <div className="message assistant"><div className="avatar">AI</div><div className="message-body"><div className="thinking"><i /><i /><i /></div></div></div>}
         </div>
-      </section>
+        <div className="composer-dock">
+          <form className="chat-composer" onSubmit={submit}>
+            <textarea aria-label="Message" placeholder="Message AI Task Hub…" value={request} onChange={(event) => setRequest(event.target.value)} onKeyDown={handleComposerKey} rows={2} />
+            <div className="composer-toolbar">
+              <details className="context-menu"><summary>＋ Context</summary><div className="context-popover"><label>Brand<select value={brandId} onChange={(event) => setBrandId(event.target.value)}><option value="">No brand kit</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label>{task === "flyer_copy" && <label>Template<select value={templateId} onChange={(event) => setTemplateId(event.target.value)}><option value="">No template</option>{templates.filter((item) => !item.brandKitId || item.brandKitId === brandId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}<small>{selectedBrand ? `${selectedBrand.name} will be sent with this message.` : "No saved context selected."}</small></div></details>
+              <span className={`route-badge ${selected.tier}`}>{selected.tier}</span>
+              <button className="send-button" disabled={loading || request.trim().length < 3} type="submit" aria-label="Send message">↑</button>
+            </div>
+          </form>
+          <p className="composer-note">AI Task Hub can make mistakes. Review every draft before using it.</p>
+        </div>
+      </div>}
 
-      {view === "compose" && <section className="workspace">
-        <aside className="task-list"><p className="section-label">Choose a task</p>{tasks.map(([key, item]) => <button className={key === task ? "task active" : "task"} key={key} onClick={() => setTask(key)} type="button"><span>{item.label}</span><small>{item.tier}</small></button>)}</aside>
-        <form className="composer" onSubmit={submit}>
-          <div className="composer-head"><div><p className="section-label">{selected.tier} tier</p><h2>{selected.label}</h2><p>{selected.description}</p></div><span className={`tier ${selected.tier}`}>{selected.tier}</span></div>
-          <div className="selectors">
-            <label>Brand<select value={brandId} onChange={(event) => setBrandId(event.target.value)}><option value="">No brand kit</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label>
-            {task === "flyer_copy" && <label>Template<select value={templateId} onChange={(event) => setTemplateId(event.target.value)}><option value="">No template</option>{templates.filter((item) => !item.brandKitId || item.brandKitId === brandId).map((item) => <option key={item.id} value={item.id}>{item.name} · v{item.version}</option>)}</select></label>}
-          </div>
-          <label>What do you need?<textarea required minLength={3} value={request} onChange={(event) => setRequest(event.target.value)} placeholder="Add the details, context, and desired outcome…" /></label>
-          {selectedBrand && <details><summary>Context being sent</summary><pre className="context-preview">{JSON.stringify({ brand: selectedBrand, template: selectedTemplate }, null, 2)}</pre></details>}
-          <div className="approval-note"><span>Human approval required</span> Nothing is sent or published by this action.</div>
-          <button className="run" disabled={loading || request.trim().length < 3} type="submit">{loading ? "Routing task…" : "Create draft"}</button>
-        </form>
-      </section>}
-
-      {view === "library" && <LibraryPanel brands={brands} templates={templates} storageMode={storageMode} onSave={saveItem} />}
-      {view === "activity" && <ActivityPanel runs={runs} usage={usage} connected={storageMode === "supabase"} />}
-
-      {(result || error) && view === "compose" && <section className="result" aria-live="polite">
-        <div className="result-head"><div><p className="section-label">Draft output</p><h2>{error || result?.validation?.reviewRequired ? "Needs attention" : "Ready for review"}</h2></div>{result && <span>{result.provider} · {result.model}</span>}</div>
-        {error ? <p className="error">{error}</p> : <><pre>{result?.content}</pre>{result?.validation?.errors.length ? <ul className="validation-errors">{result.validation.errors.map((item) => <li key={item}>{item}</li>)}</ul> : null}<div className="result-meta"><span>{result?.tier} tier</span><span>{result?.fallbackUsed ? "Backup model used" : "Primary model used"}</span><span>{result?.durationMs} ms</span><span>{result?.tokens} tokens</span>{result?.validation?.valid && <span>Output checks passed</span>}</div></>}
-      </section>}
-      <footer>AI Task Hub <span>Draft first. Approve every action.</span></footer>
-    </main>
-  );
+      {view === "library" && <LibraryView brands={brands} templates={templates} storageMode={storageMode} onSave={saveItem} />}
+      {view === "activity" && <ActivityView runs={runs} usage={usage} connected={storageMode === "supabase"} />}
+    </section>
+  </div>;
 }
 
-function Stat({ label, value, note }: { label: string; value: string; note: string }) { return <div className="stat"><span>{label}</span><strong>{value}</strong><small>{note}</small></div>; }
+function Welcome({ onChoose }: { onChoose: (suggestion: (typeof suggestions)[number]) => void }) {
+  return <div className="welcome"><div className="welcome-mark">AI</div><h1>How can I help?</h1><p>Choose a starting point or ask anything. I’ll route the work to the right model.</p><div className="suggestions">{suggestions.map((item) => <button key={item.title} onClick={() => onChoose(item)} type="button"><strong>{item.title}</strong><span>{item.prompt}</span></button>)}</div></div>;
+}
 
-function LibraryPanel({ brands, templates, storageMode, onSave }: { brands: BrandKit[]; templates: ContentTemplate[]; storageMode: "local" | "supabase"; onSave: (type: "brand" | "template", value: BrandKit | ContentTemplate) => Promise<void> }) {
+function ChatMessage({ message }: { message: Message }) {
+  return <div className={`message ${message.role}`}>
+    {message.role === "assistant" && <div className="avatar">AI</div>}
+    <div className={message.error ? "message-body message-error" : "message-body"}><pre>{message.content}</pre>{message.result && <div className="message-meta"><span>{message.result.provider} · {message.result.model}</span>{message.result.fallbackUsed && <span>Fallback used</span>}{message.result.validation?.valid && <span>Checks passed</span>}{message.result.validation?.reviewRequired && <span>Review required</span>}</div>}{message.result?.validation?.errors.length ? <ul>{message.result.validation.errors.map((error) => <li key={error}>{error}</li>)}</ul> : null}</div>
+  </div>;
+}
+
+function LibraryView({ brands, templates, storageMode, onSave }: { brands: BrandKit[]; templates: ContentTemplate[]; storageMode: "local" | "supabase"; onSave: (type: "brand" | "template", value: BrandKit | ContentTemplate) => Promise<void> }) {
   const [kind, setKind] = useState<"brand" | "template">("brand");
   const [message, setMessage] = useState("");
-  async function submitBrand(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const data = new FormData(event.currentTarget);
-    const brand: BrandKit = { id: crypto.randomUUID(), name: String(data.get("name")), tone: String(data.get("tone")), colors: String(data.get("colors")).split(",").map((v) => v.trim()).filter(Boolean), contacts: { phone: String(data.get("phone")), link: String(data.get("link")) }, productName: String(data.get("productName")), price: String(data.get("price")), avoidWords: String(data.get("avoidWords")).split(",").map((v) => v.trim()).filter(Boolean), examples: String(data.get("examples")).split("\n").filter(Boolean) };
-    await onSave("brand", brand); setMessage(`${brand.name} saved.`); event.currentTarget.reset();
-  }
-  async function submitTemplate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const data = new FormData(event.currentTarget);
-    const template: ContentTemplate = { id: crypto.randomUUID(), brandKitId: String(data.get("brandKitId")) || null, name: String(data.get("name")), version: Number(data.get("version")), requiredFields: String(data.get("fields")).split(",").map((v) => v.trim()).filter(Boolean) };
-    await onSave("template", template); setMessage(`${template.name} saved.`); event.currentTarget.reset();
-  }
-  return <section className="panel library-panel">
-    <div className="panel-heading"><div><p className="section-label">Reusable context</p><h2>Brand library</h2><p>Save facts once and send the same package to every primary or backup model.</p></div><span className="storage-badge">{storageMode === "supabase" ? "Supabase synced" : "Saved in this browser"}</span></div>
-    <div className="library-grid"><div className="saved-list"><h3>Saved items</h3>{brands.map((brand) => <article key={brand.id}><strong>{brand.name}</strong><span>{brand.tone || "No tone set"}</span><small>{brand.productName} · {brand.price}</small></article>)}{templates.map((template) => <article key={template.id}><strong>{template.name}</strong><span>Template · v{template.version}</span><small>{template.requiredFields.length} required fields</small></article>)}</div>
-      <div className="library-form"><div className="segmented"><button className={kind === "brand" ? "active" : ""} onClick={() => setKind("brand")} type="button">New brand</button><button className={kind === "template" ? "active" : ""} onClick={() => setKind("template")} type="button">New template</button></div>
-        {kind === "brand" ? <form onSubmit={submitBrand}><div className="form-grid"><label>Name<input name="name" required /></label><label>Tone<input name="tone" /></label><label>Product name<input name="productName" /></label><label>Exact price<input name="price" /></label><label>Phone<input name="phone" /></label><label>Link<input name="link" type="url" /></label><label>Colours<input name="colors" placeholder="#123456, #abcdef" /></label><label>Words to avoid<input name="avoidWords" /></label></div><label>Example posts<textarea name="examples" placeholder="One example per line" /></label><button className="run" type="submit">Save brand kit</button></form> : <form onSubmit={submitTemplate}><div className="form-grid"><label>Name<input name="name" required /></label><label>Brand<select name="brandKitId"><option value="">Any brand</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label><label>Version<input defaultValue="1" min="1" name="version" type="number" /></label><label>Required fields<input defaultValue="headline, subheading, body, cta, productName, price, link, phone" name="fields" required /></label></div><button className="run" type="submit">Save template</button></form>}
-        {message && <p className="success">{message}</p>}</div></div>
-  </section>;
+  async function submitBrand(event: FormEvent<HTMLFormElement>) { event.preventDefault(); const data = new FormData(event.currentTarget); const brand: BrandKit = { id: crypto.randomUUID(), name: String(data.get("name")), tone: String(data.get("tone")), colors: String(data.get("colors")).split(",").map((v) => v.trim()).filter(Boolean), contacts: { phone: String(data.get("phone")), link: String(data.get("link")) }, productName: String(data.get("productName")), price: String(data.get("price")), avoidWords: String(data.get("avoidWords")).split(",").map((v) => v.trim()).filter(Boolean), examples: String(data.get("examples")).split("\n").filter(Boolean) }; await onSave("brand", brand); setMessage(`${brand.name} saved.`); event.currentTarget.reset(); }
+  async function submitTemplate(event: FormEvent<HTMLFormElement>) { event.preventDefault(); const data = new FormData(event.currentTarget); const template: ContentTemplate = { id: crypto.randomUUID(), brandKitId: String(data.get("brandKitId")) || null, name: String(data.get("name")), version: Number(data.get("version")), requiredFields: String(data.get("fields")).split(",").map((v) => v.trim()).filter(Boolean) }; await onSave("template", template); setMessage(`${template.name} saved.`); event.currentTarget.reset(); }
+  return <div className="secondary-view"><div className="view-intro"><div><h1>Brand library</h1><p>Keep facts, voice, and templates consistent across every model.</p></div><span>{storageMode === "supabase" ? "Supabase synced" : "Saved in this browser"}</span></div><div className="library-layout"><div className="saved-items">{brands.map((brand) => <article key={brand.id}><span className="item-type">Brand</span><strong>{brand.name}</strong><p>{brand.tone || "No tone set"}</p><small>{brand.productName} {brand.price && `· ${brand.price}`}</small></article>)}{templates.map((template) => <article key={template.id}><span className="item-type">Template</span><strong>{template.name}</strong><p>Version {template.version}</p><small>{template.requiredFields.length} required fields</small></article>)}</div><div className="editor-card"><div className="tabs"><button className={kind === "brand" ? "active" : ""} onClick={() => setKind("brand")} type="button">New brand</button><button className={kind === "template" ? "active" : ""} onClick={() => setKind("template")} type="button">New template</button></div>{kind === "brand" ? <form onSubmit={submitBrand}><div className="form-grid"><label>Name<input name="name" required /></label><label>Tone<input name="tone" /></label><label>Product name<input name="productName" /></label><label>Exact price<input name="price" /></label><label>Phone<input name="phone" /></label><label>Link<input name="link" type="url" /></label><label>Colours<input name="colors" /></label><label>Words to avoid<input name="avoidWords" /></label></div><label>Example posts<textarea name="examples" rows={4} /></label><button className="primary-button" type="submit">Save brand</button></form> : <form onSubmit={submitTemplate}><div className="form-grid"><label>Name<input name="name" required /></label><label>Brand<select name="brandKitId"><option value="">Any brand</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label><label>Version<input defaultValue="1" min="1" name="version" type="number" /></label><label>Required fields<input defaultValue="headline, subheading, body, cta, productName, price, link, phone" name="fields" required /></label></div><button className="primary-button" type="submit">Save template</button></form>}{message && <p className="success">{message}</p>}</div></div></div>;
 }
 
-function ActivityPanel({ runs, usage, connected }: { runs: Run[]; usage: Usage[]; connected: boolean }) {
-  return <section className="panel"><div className="panel-heading"><div><p className="section-label">Routing evidence</p><h2>Activity</h2><p>See which model answered, where fallbacks happened, and how much free-tier capacity was used.</p></div></div>
-    {!connected ? <div className="empty-state"><strong>Connect Supabase to activate activity tracking.</strong><p>The schema and dashboard API are ready. Add the project URL and service-role key to your environment.</p></div> : <><div className="usage-cards">{usage.map((item) => <article key={`${item.provider}-${item.model}`}><span>{item.provider}</span><strong>{item.requests} requests</strong><small>{item.model} · {item.tokens.toLocaleString()} tokens</small></article>)}</div><div className="run-table"><div className="run-row header"><span>Task</span><span>Route</span><span>Model</span><span>Time</span></div>{runs.map((run) => <div className="run-row" key={run.id}><span>{run.task.replaceAll("_", " ")}</span><span>{run.tier}{run.fallback_used ? " · fallback" : ""}</span><span>{run.provider} · {run.model}</span><span>{run.duration_ms} ms</span></div>)}</div></>}
-  </section>;
+function ActivityView({ runs, usage, connected }: { runs: Run[]; usage: Usage[]; connected: boolean }) {
+  return <div className="secondary-view"><div className="view-intro"><div><h1>Activity</h1><p>Model routes, fallbacks, latency, and free-tier usage.</p></div></div>{!connected ? <div className="empty-card"><strong>Connect Supabase to activate activity tracking.</strong><p>Add the project URL and service-role key to the environment. The dashboard API is ready.</p></div> : <><div className="usage-grid">{usage.map((item) => <article key={`${item.provider}-${item.model}`}><span>{item.provider}</span><strong>{item.requests}</strong><small>{item.model} · {item.tokens.toLocaleString()} tokens</small></article>)}</div><div className="activity-list">{runs.map((run) => <article key={run.id}><div><strong>{run.task.replaceAll("_", " ")}</strong><span>{run.provider} · {run.model}</span></div><div><span>{run.tier}{run.fallback_used ? " · fallback" : ""}</span><small>{run.duration_ms} ms</small></div></article>)}</div></>}</div>;
 }
