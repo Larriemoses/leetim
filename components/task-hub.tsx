@@ -4,11 +4,12 @@ import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useState } f
 import { taskConfig, type TaskName } from "@/lib/tasks";
 import { starterBrand, starterTemplate, type BrandKit, type ContentTemplate } from "@/lib/library";
 
-type View = "chat" | "library" | "activity";
+type View = "chat" | "library" | "activity" | "connections";
 type Result = { content: string; provider: string; model: string; tier: string; fallbackUsed: boolean; durationMs: number; tokens: number; validation?: { valid: boolean; errors: string[]; reviewRequired: boolean } };
 type Message = { id: string; role: "user" | "assistant"; content: string; result?: Result; error?: boolean };
 type Run = { id: number; created_at: string; task: string; tier: string; provider: string; model: string; fallback_used: boolean; duration_ms: number; tokens: number };
 type Usage = { provider: string; model: string; requests: number; tokens: number };
+type Connection = { id: string; label: string; configured: boolean; detail: string };
 
 const libraryKey = "ai-task-hub-library-v1";
 const suggestions: { task: TaskName; title: string; prompt: string }[] = [
@@ -31,6 +32,7 @@ export function TaskHub() {
   const [storageMode, setStorageMode] = useState<"local" | "supabase">("local");
   const [runs, setRuns] = useState<Run[]>([]);
   const [usage, setUsage] = useState<Usage[]>([]);
+  const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(false);
   const selected = taskConfig[task];
   const tasks = useMemo(() => Object.entries(taskConfig) as [TaskName, (typeof taskConfig)[TaskName]][], []);
@@ -46,7 +48,7 @@ export function TaskHub() {
 
   useEffect(() => {
     async function loadInitialData() {
-      const [libraryResponse, dashboardResponse] = await Promise.all([fetch("/api/library"), fetch("/api/dashboard")]);
+      const [libraryResponse, dashboardResponse, connectionsResponse] = await Promise.all([fetch("/api/library"), fetch("/api/dashboard"), fetch("/api/connections")]);
       const libraryData = libraryResponse.ok ? await libraryResponse.json() : { connected: false };
       if (libraryData.connected) {
         setStorageMode("supabase");
@@ -64,6 +66,7 @@ export function TaskHub() {
         const dashboardData = await dashboardResponse.json();
         setRuns(dashboardData.runs ?? []); setUsage(dashboardData.usage ?? []);
       }
+      if (connectionsResponse.ok) setConnections((await connectionsResponse.json()).connections ?? []);
     }
     void loadInitialData();
   }, []);
@@ -118,7 +121,7 @@ export function TaskHub() {
     <aside className={sidebarOpen ? "sidebar open" : "sidebar"}>
       <div className="sidebar-head"><LeetimLogo /><button className="sidebar-close" onClick={() => setSidebarOpen(false)} type="button" aria-label="Close sidebar">×</button></div>
       <button className="new-chat" onClick={newChat} type="button"><span>＋</span> New chat</button>
-      <div className="sidebar-section"><p>Workspace</p><button className={view === "chat" ? "side-link active" : "side-link"} onClick={() => { setView("chat"); setSidebarOpen(false); }} type="button"><span className="side-icon">◯</span>Current chat</button><button className={view === "library" ? "side-link active" : "side-link"} onClick={() => { setView("library"); setSidebarOpen(false); }} type="button"><span className="side-icon">◇</span>Brand library</button><button className={view === "activity" ? "side-link active" : "side-link"} onClick={() => { setView("activity"); setSidebarOpen(false); }} type="button"><span className="side-icon">▥</span>Activity</button></div>
+      <div className="sidebar-section"><p>Workspace</p><button className={view === "chat" ? "side-link active" : "side-link"} onClick={() => { setView("chat"); setSidebarOpen(false); }} type="button"><span className="side-icon">◯</span>Current chat</button><button className={view === "library" ? "side-link active" : "side-link"} onClick={() => { setView("library"); setSidebarOpen(false); }} type="button"><span className="side-icon">◇</span>Brand library</button><button className={view === "activity" ? "side-link active" : "side-link"} onClick={() => { setView("activity"); setSidebarOpen(false); }} type="button"><span className="side-icon">▥</span>Activity</button><button className={view === "connections" ? "side-link active" : "side-link"} onClick={() => { setView("connections"); setSidebarOpen(false); }} type="button"><span className="side-icon">⌁</span>Connections</button></div>
       <div className="sidebar-section recent"><p>Task modes</p>{tasks.slice(0, 6).map(([key, item]) => <button className={task === key && view === "chat" ? "side-link active" : "side-link"} key={key} onClick={() => { setTask(key); setView("chat"); setSidebarOpen(false); }} type="button">{item.label}</button>)}</div>
       <div className="sidebar-foot"><div><span className="status-dot" /><strong>Approval mode</strong></div><small>Nothing sends without you</small></div>
     </aside>
@@ -126,7 +129,7 @@ export function TaskHub() {
     <section className="main-pane">
       <header className="chat-header">
         <button className="menu-button" onClick={() => setSidebarOpen(true)} type="button" aria-label="Open sidebar">☰</button>
-        <div className="header-title"><strong>{view === "chat" ? "New conversation" : view === "library" ? "Brand library" : "Activity"}</strong>{view === "chat" && <span>{selected.tier} route</span>}</div>
+        <div className="header-title"><strong>{view === "chat" ? "New conversation" : view === "library" ? "Brand library" : view === "activity" ? "Activity" : "Connections"}</strong>{view === "chat" && <span>{selected.tier} route</span>}</div>
         {view === "chat" ? <select className="task-select" aria-label="Task mode" value={task} onChange={(event) => setTask(event.target.value as TaskName)}>{tasks.map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</select> : <button className="text-button" onClick={() => setView("chat")} type="button">Back to chat</button>}
       </header>
 
@@ -150,6 +153,7 @@ export function TaskHub() {
 
       {view === "library" && <LibraryView brands={brands} templates={templates} storageMode={storageMode} onSave={saveItem} />}
       {view === "activity" && <ActivityView runs={runs} usage={usage} connected={storageMode === "supabase"} />}
+      {view === "connections" && <ConnectionsView connections={connections} />}
     </section>
   </div>;
 }
@@ -180,4 +184,8 @@ function LibraryView({ brands, templates, storageMode, onSave }: { brands: Brand
 
 function ActivityView({ runs, usage, connected }: { runs: Run[]; usage: Usage[]; connected: boolean }) {
   return <div className="secondary-view"><div className="view-intro"><div><h1>Activity</h1><p>Model routes, fallbacks, latency, and free-tier usage.</p></div></div>{!connected ? <div className="empty-card"><strong>Connect Supabase to activate activity tracking.</strong><p>Add the project URL and service-role key to the environment. The dashboard API is ready.</p></div> : <><div className="usage-grid">{usage.map((item) => <article key={`${item.provider}-${item.model}`}><span>{item.provider}</span><strong>{item.requests}</strong><small>{item.model} · {item.tokens.toLocaleString()} tokens</small></article>)}</div><div className="activity-list">{runs.map((run) => <article key={run.id}><div><strong>{run.task.replaceAll("_", " ")}</strong><span>{run.provider} · {run.model}</span></div><div><span>{run.tier}{run.fallback_used ? " · fallback" : ""}</span><small>{run.duration_ms} ms</small></div></article>)}</div></>}</div>;
+}
+
+function ConnectionsView({ connections }: { connections: Connection[] }) {
+  return <div className="secondary-view"><div className="view-intro"><div><h1>Connections</h1><p>Leetim routes through whichever private and cloud services are ready.</p></div></div><div className="connections-list">{connections.map((connection) => <article key={connection.id}><div className={`connection-mark ${connection.id}`}><span>{connection.label.slice(0, 1)}</span></div><div><strong>{connection.label}</strong><p>{connection.detail}</p></div><span className={connection.configured ? "connection-state ready" : "connection-state"}>{connection.configured ? "Ready" : "Setup needed"}</span></article>)}</div><div className="connection-note"><strong>Keys stay server-side.</strong><p>Add cloud credentials to <code>.env.local</code> for local use and to your deployment environment for production. They are never exposed to the browser.</p></div></div>;
 }

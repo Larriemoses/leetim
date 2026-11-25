@@ -4,6 +4,8 @@ Leetim routes each job to an appropriate free-tier model while preserving one pr
 
 The browser interface includes a task composer, reusable brand and template library, structured flyer checks, and model-usage activity. Until Supabase is configured, library data stays in that browser; after configuration, the same screens store it in Supabase.
 
+The Connections screen reports readiness for Ollama, Gemini, Groq, OpenRouter, and Supabase without exposing credentials. Missing cloud keys are skipped safely, and Ollama is the final private fallback in every task tier.
+
 ## Architecture
 
 ```mermaid

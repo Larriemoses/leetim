@@ -9,13 +9,15 @@ export type CompletionCaller = (target: ModelTarget, input: CompletionInput) => 
 const restingUntil = new Map<string, number>();
 const targetKey = (target: ModelTarget) => `${target.provider}:${target.model}`;
 
+class ProviderUnavailableError extends Error {}
+
 function shouldFallback(error: unknown) {
-  return error instanceof OpenAI.APIError && (error.status === 429 || error.status >= 500);
+  return error instanceof ProviderUnavailableError || (error instanceof OpenAI.APIError && (error.status === 404 || error.status === 429 || error.status >= 500));
 }
 
 async function defaultCaller(target: ModelTarget, input: CompletionInput) {
   const provider = providers[target.provider];
-  if (!provider.apiKey) throw new Error(`Missing ${target.provider.toUpperCase()} API key`);
+  if (!provider.apiKey) throw new ProviderUnavailableError(`Missing ${target.provider.toUpperCase()} API key`);
   const client = new OpenAI({ apiKey: provider.apiKey, baseURL: provider.baseURL });
   const response = await client.chat.completions.create({
     model: target.model,

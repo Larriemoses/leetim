@@ -11,6 +11,9 @@
 - [x] Forced-429 router test
 - [ ] Add the three API keys and run the live provider smoke test
 - [ ] Create a Supabase project and apply the migration
+- [x] Connect local Ollama as the private fallback route
+- [x] Install and verify the local embedding model
+- [ ] Install the local Qwen3 8B chat model
 
 ## Milestone 2 — daily workflow
 
@@ -27,7 +30,7 @@
 - [ ] Client-isolated document stores with pgvector
 - [ ] One fixed Gemini embedding model per vector collection
 - [ ] Relevant chunk retrieval before Standard-tier writing
-- [ ] Local Ollama provider for private client work and overflow
+- [x] Local Ollama provider plumbing for private client work and overflow
 
 ## Current model decisions — 25 November 2026
 
