@@ -22,6 +22,8 @@ create table if not exists runs (
   tokens integer not null default 0
 );
 
+create index if not exists runs_created_at_idx on runs (created_at desc);
+
 create or replace function record_model_usage(
   used_provider text,
   used_model text,
@@ -41,6 +43,11 @@ begin
 end;
 $$;
 
+revoke execute on function record_model_usage(text, text, integer)
+from public, anon, authenticated;
+grant execute on function record_model_usage(text, text, integer)
+to service_role;
+
 create table if not exists brand_kits (
   id uuid primary key default gen_random_uuid(),
   name text not null,
@@ -58,7 +65,20 @@ create table if not exists templates (
   created_at timestamptz not null default now()
 );
 
+create index if not exists templates_brand_kit_id_idx
+on templates (brand_kit_id);
+
 alter table usage enable row level security;
 alter table runs enable row level security;
 alter table brand_kits enable row level security;
 alter table templates enable row level security;
+
+revoke all on table usage, runs, brand_kits, templates
+from anon, authenticated;
+revoke all on all sequences in schema public
+from anon, authenticated;
+
+grant select, insert, update, delete on table usage, runs, brand_kits, templates
+to service_role;
+grant usage, select on all sequences in schema public
+to service_role;
