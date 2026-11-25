@@ -116,7 +116,7 @@ export function TaskHub() {
   return <div className="app-shell">
     {sidebarOpen && <button className="scrim" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)} type="button" />}
     <aside className={sidebarOpen ? "sidebar open" : "sidebar"}>
-      <div className="sidebar-head"><div className="logo"><span>AI</span><strong>Task Hub</strong></div><button className="sidebar-close" onClick={() => setSidebarOpen(false)} type="button" aria-label="Close sidebar">×</button></div>
+      <div className="sidebar-head"><LeetimLogo /><button className="sidebar-close" onClick={() => setSidebarOpen(false)} type="button" aria-label="Close sidebar">×</button></div>
       <button className="new-chat" onClick={newChat} type="button"><span>＋</span> New chat</button>
       <div className="sidebar-section"><p>Workspace</p><button className={view === "chat" ? "side-link active" : "side-link"} onClick={() => { setView("chat"); setSidebarOpen(false); }} type="button"><span className="side-icon">◯</span>Current chat</button><button className={view === "library" ? "side-link active" : "side-link"} onClick={() => { setView("library"); setSidebarOpen(false); }} type="button"><span className="side-icon">◇</span>Brand library</button><button className={view === "activity" ? "side-link active" : "side-link"} onClick={() => { setView("activity"); setSidebarOpen(false); }} type="button"><span className="side-icon">▥</span>Activity</button></div>
       <div className="sidebar-section recent"><p>Task modes</p>{tasks.slice(0, 6).map(([key, item]) => <button className={task === key && view === "chat" ? "side-link active" : "side-link"} key={key} onClick={() => { setTask(key); setView("chat"); setSidebarOpen(false); }} type="button">{item.label}</button>)}</div>
@@ -137,14 +137,14 @@ export function TaskHub() {
         </div>
         <div className="composer-dock">
           <form className="chat-composer" onSubmit={submit}>
-            <textarea aria-label="Message" placeholder="Message AI Task Hub…" value={request} onChange={(event) => setRequest(event.target.value)} onKeyDown={handleComposerKey} rows={2} />
+            <textarea aria-label="Message" placeholder="Message Leetim…" value={request} onChange={(event) => setRequest(event.target.value)} onKeyDown={handleComposerKey} rows={2} />
             <div className="composer-toolbar">
               <details className="context-menu"><summary>＋ Context</summary><div className="context-popover"><label>Brand<select value={brandId} onChange={(event) => setBrandId(event.target.value)}><option value="">No brand kit</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label>{task === "flyer_copy" && <label>Template<select value={templateId} onChange={(event) => setTemplateId(event.target.value)}><option value="">No template</option>{templates.filter((item) => !item.brandKitId || item.brandKitId === brandId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}<small>{selectedBrand ? `${selectedBrand.name} will be sent with this message.` : "No saved context selected."}</small></div></details>
               <span className={`route-badge ${selected.tier}`}>{selected.tier}</span>
               <button className="send-button" disabled={loading || request.trim().length < 3} type="submit" aria-label="Send message">↑</button>
             </div>
           </form>
-          <p className="composer-note">AI Task Hub can make mistakes. Review every draft before using it.</p>
+          <p className="composer-note">Leetim can make mistakes. Review every draft before using it.</p>
         </div>
       </div>}
 
@@ -155,14 +155,19 @@ export function TaskHub() {
 }
 
 function Welcome({ onChoose }: { onChoose: (suggestion: (typeof suggestions)[number]) => void }) {
-  return <div className="welcome"><div className="welcome-mark">AI</div><h1>How can I help?</h1><p>Choose a starting point or ask anything. I’ll route the work to the right model.</p><div className="suggestions">{suggestions.map((item) => <button key={item.title} onClick={() => onChoose(item)} type="button"><strong>{item.title}</strong><span>{item.prompt}</span></button>)}</div></div>;
+  return <div className="welcome"><LeetimLogo hero /><h1>What are we working on?</h1><p>Ask anything. Leetim will quietly route the work to the right model.</p><div className="suggestions">{suggestions.map((item) => <button key={item.title} onClick={() => onChoose(item)} type="button"><strong>{item.title}</strong><span>{item.prompt}</span></button>)}</div></div>;
 }
 
 function ChatMessage({ message }: { message: Message }) {
   return <div className={`message ${message.role}`}>
-    {message.role === "assistant" && <div className="avatar">AI</div>}
+    {message.role === "assistant" && <LeetimLogo compact />}
     <div className={message.error ? "message-body message-error" : "message-body"}><pre>{message.content}</pre>{message.result && <div className="message-meta"><span>{message.result.provider} · {message.result.model}</span>{message.result.fallbackUsed && <span>Fallback used</span>}{message.result.validation?.valid && <span>Checks passed</span>}{message.result.validation?.reviewRequired && <span>Review required</span>}</div>}{message.result?.validation?.errors.length ? <ul>{message.result.validation.errors.map((error) => <li key={error}>{error}</li>)}</ul> : null}</div>
   </div>;
+}
+
+function LeetimLogo({ compact = false, hero = false }: { compact?: boolean; hero?: boolean }) {
+  if (compact) return <div className="leetim-icon" aria-label="Leetim"><span>e</span><i className="brand-bars"><b /><b /><b /></i></div>;
+  return <div className={hero ? "leetim-logo hero-logo" : "leetim-logo"} aria-label="Leetim"><span>le</span><i className="brand-bars"><b /><b /><b /></i><span>tim</span></div>;
 }
 
 function LibraryView({ brands, templates, storageMode, onSave }: { brands: BrandKit[]; templates: ContentTemplate[]; storageMode: "local" | "supabase"; onSave: (type: "brand" | "template", value: BrandKit | ContentTemplate) => Promise<void> }) {
