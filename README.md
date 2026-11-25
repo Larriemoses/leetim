@@ -1,58 +1,44 @@
-# Local AI Operations & Client Assistant
+# AI Task Hub
 
-A private, local-first AI workspace for drafting emails, creating social content,
-running approved workflows, and eventually grounding responses in isolated client
-knowledge bases with retrieval-augmented generation (RAG).
+AI Task Hub routes each job to an appropriate free-tier model while preserving one prompt package, one approval boundary, and one audit trail. It drafts content; it never sends email or publishes posts without a separate user approval action.
 
-## Target environment
+## Architecture
 
-- macOS on Apple Silicon (tested target: M1 Pro, 16 GB unified memory)
-- Ollama for local inference
-- Python and FastAPI for the control layer
-- Human approval before external actions such as sending email
-
-## Roadmap
-
-1. Connect to Ollama and expose a small local API.
-2. Add reusable email and social-writing personas.
-3. Add draft-only email and task integrations.
-4. Add isolated RAG workspaces for each client or project.
-
-## Repository layout
-
-```text
-src/local_ai_assistant/   Application package
-data/                     Local client data (ignored by Git)
-.env.example              Safe configuration template
+```mermaid
+flowchart LR
+  UI[Next.js task screens] --> API[Server-only task API]
+  API --> P[Prompt package\nrequest + brand kit + template]
+  P --> R{Tier router}
+  R -->|Heavy| G[Gemini Flash]
+  R -->|Standard fallback| Q[Groq GPT-OSS 120B]
+  R -->|Light| L[Groq GPT-OSS 20B]
+  R -->|Overflow| O[OpenRouter free router]
+  R --> S[(Supabase usage and runs)]
+  S --> D[Dashboard]
 ```
 
-## Local setup
+Model IDs live only in `config/models.ts` and environment variables. A task remains on its configured tier and falls back only on HTTP 429 or 5xx errors. The same instructions, brand kit, template, examples, and output contract go to every model.
 
-1. Install Python 3.11 or newer and Ollama.
-2. Create and activate a virtual environment:
+## Setup
 
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   ```
+1. Install dependencies with `npm install`.
+2. Copy `.env.example` to `.env.local` and add provider keys.
+3. Run `npm run test:providers`; all configured providers should answer.
+4. Run the Supabase migration in `supabase/migrations/0001_initial.sql` and add its URL and service-role key.
+5. Start locally with `npm run dev`.
 
-3. Install the project:
+Provider keys are read only by server code. Do not put secrets in variables prefixed with `NEXT_PUBLIC_`.
 
-   ```bash
-   pip install -e .
-   ```
+## Commands
 
-4. Copy `.env.example` to `.env`, then start the API:
+- `npm run dev` — local development
+- `npm run build` — production build
+- `npm test` — router behavior tests
+- `npm run lint` — static checks
+- `npm run test:providers` — live five-word response check for all providers
 
-   ```bash
-   uvicorn local_ai_assistant.main:app --reload
-   ```
+## Privacy
 
-The API will be available at `http://127.0.0.1:8000`. Ollama is expected at
-`http://127.0.0.1:11434` by default.
+Free AI tiers may retain or use submitted content under their respective terms. Use synthetic or personal data during development. Real client documents should use an approved paid plan or the future local Ollama route. Incoming email is untrusted text and cannot trigger an action.
 
-## Privacy defaults
-
-Local documents, vector databases, credentials, generated output, and environment
-files are excluded from Git. Client workspaces should remain separate at both the
-storage and retrieval layers.
+See [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) for milestones and decisions.

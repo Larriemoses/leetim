@@ -1,14 +1,13 @@
-# Python
+# Next.js and TypeScript
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Generated Python cache from the previous scaffold
 __pycache__/
 *.py[cod]
-*.egg-info/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# Virtual environments
-.venv/
-venv/
 
 # Secrets and local configuration
 .env
@@ -27,7 +26,6 @@ outputs/
 .idea/
 .vscode/
 
-# JavaScript tooling reserved for future UI/workflows
+# JavaScript tooling
 node_modules/
-.next/
 dist/

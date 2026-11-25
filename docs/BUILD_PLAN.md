@@ -1,0 +1,41 @@
+# Build plan
+
+## Milestone 1 — routing foundation
+
+- [x] Next.js TypeScript application shell
+- [x] Environment-backed provider and model configuration
+- [x] Task-to-tier mapping
+- [x] Fallback router for HTTP 429 and 5xx responses
+- [x] Supabase schema for usage, runs, brand kits, and templates
+- [x] Provider smoke-test script
+- [x] Forced-429 router test
+- [ ] Add the three API keys and run the live provider smoke test
+- [ ] Create a Supabase project and apply the migration
+
+## Milestone 2 — daily workflow
+
+- [x] Unified composer for email, brand, flyer, coding, and summary tasks
+- [x] Optional brand-kit and output-template context
+- [x] Draft-only approval language
+- [ ] Brand-kit and template management screens
+- [ ] Structured flyer output validation with exact-value checks
+- [ ] Usage dashboard backed by Supabase
+- [ ] Gmail OAuth and draft creation
+
+## Milestone 3 — retrieval and local privacy
+
+- [ ] Client-isolated document stores with pgvector
+- [ ] One fixed Gemini embedding model per vector collection
+- [ ] Relevant chunk retrieval before Standard-tier writing
+- [ ] Local Ollama provider for private client work and overflow
+
+## Current model decisions — 25 November 2026
+
+- Gemini heavy/standard: `gemini-3.8-flash`
+- Gemini light: `gemini-3.5-flash-lite`
+- Gemini embeddings: `gemini-embedding-2`
+- Groq heavy/standard fallback: `openai/gpt-oss-120b`
+- Groq light: `openai/gpt-oss-20b`
+- OpenRouter overflow: `openrouter/free`
+
+The former Groq light model `llama-3.1-8b-instant` was retired for free and developer use in August 2026. All identifiers remain configurable through environment variables.
