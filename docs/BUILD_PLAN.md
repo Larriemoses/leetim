@@ -17,9 +17,9 @@
 - [x] Unified composer for email, brand, flyer, coding, and summary tasks
 - [x] Optional brand-kit and output-template context
 - [x] Draft-only approval language
-- [ ] Brand-kit and template management screens
-- [ ] Structured flyer output validation with exact-value checks
-- [ ] Usage dashboard backed by Supabase
+- [x] Brand-kit and template management screens
+- [x] Structured flyer output validation with exact-value checks and one repair attempt
+- [x] Usage dashboard backed by Supabase when configured
 - [ ] Gmail OAuth and draft creation
 
 ## Milestone 3 — retrieval and local privacy

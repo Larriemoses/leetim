@@ -3,6 +3,7 @@ import { z } from "zod";
 import { buildPrompt } from "@/lib/prompts";
 import { routeCompletion } from "@/lib/router";
 import { isTaskName, taskConfig } from "@/lib/tasks";
+import { validateFlyerOutput } from "@/lib/output-validation";
 
 const requestSchema = z.object({
   task: z.string(),
@@ -17,8 +18,20 @@ export async function POST(request: Request) {
     if (!isTaskName(body.task)) return NextResponse.json({ error: "Unknown task type" }, { status: 400 });
     const task = taskConfig[body.task];
     const prompt = buildPrompt({ ...body, task: body.task });
-    const result = await routeCompletion({ ...prompt, task: body.task, tier: task.tier, temperature: task.temperature });
-    return NextResponse.json(result);
+    let result = await routeCompletion({ ...prompt, task: body.task, tier: task.tier, temperature: task.temperature });
+    if (body.task !== "flyer_copy") return NextResponse.json(result);
+
+    let validation = validateFlyerOutput(result.content, body.brandKit, body.template);
+    if (!validation.valid) {
+      const repairPrompt = `${prompt.user}\n\nYour previous output failed validation:\n- ${validation.errors.join("\n- ")}\n\nReturn corrected JSON only.`;
+      result = await routeCompletion({ ...prompt, user: repairPrompt, task: body.task, tier: task.tier, temperature: 0.2 });
+      validation = validateFlyerOutput(result.content, body.brandKit, body.template);
+    }
+    return NextResponse.json({
+      ...result,
+      content: validation.formattedContent,
+      validation: { valid: validation.valid, errors: validation.errors, reviewRequired: !validation.valid },
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to run task";
     return NextResponse.json({ error: message }, { status: error instanceof z.ZodError ? 400 : 503 });

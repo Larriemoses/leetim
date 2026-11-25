@@ -2,6 +2,8 @@
 
 AI Task Hub routes each job to an appropriate free-tier model while preserving one prompt package, one approval boundary, and one audit trail. It drafts content; it never sends email or publishes posts without a separate user approval action.
 
+The browser interface includes a task composer, reusable brand and template library, structured flyer checks, and model-usage activity. Until Supabase is configured, library data stays in that browser; after configuration, the same screens store it in Supabase.
+
 ## Architecture
 
 ```mermaid
@@ -28,6 +30,8 @@ Model IDs live only in `config/models.ts` and environment variables. A task rema
 5. Start locally with `npm run dev`.
 
 Provider keys are read only by server code. Do not put secrets in variables prefixed with `NEXT_PUBLIC_`.
+
+Flyer output is parsed as JSON and checked against its selected template. Product name, price, link, and phone must exactly match the selected brand kit, and blocked words trigger one automatic repair attempt before the draft is flagged for review.
 
 ## Commands
 

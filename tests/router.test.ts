@@ -1,6 +1,8 @@
 import OpenAI from "openai";
 import { beforeEach, describe, expect, it } from "vitest";
 import { clearRestingModels, routeCompletion, type CompletionCaller } from "@/lib/router";
+import { validateFlyerOutput } from "@/lib/output-validation";
+import { starterBrand, starterTemplate } from "@/lib/library";
 
 describe("model router", () => {
   beforeEach(() => clearRestingModels());
@@ -16,5 +18,15 @@ describe("model router", () => {
     expect(result.content).toBe("backup answer");
     expect(result.fallbackUsed).toBe(true);
     expect(calls).toBe(2);
+  });
+
+  it("catches an incorrect exact price in flyer output", () => {
+    const output = JSON.stringify({
+      headline: "A clear offer", subheading: "Made for you", body: "Get started today", cta: "Book now",
+      productName: starterBrand.productName, price: "₦20,000", link: starterBrand.contacts.link, phone: starterBrand.contacts.phone,
+    });
+    const result = validateFlyerOutput(output, JSON.stringify(starterBrand), JSON.stringify(starterTemplate));
+    expect(result.valid).toBe(false);
+    expect(result.errors.join(" ")).toContain("₦25,000");
   });
 });
