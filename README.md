@@ -23,6 +23,8 @@ flowchart LR
 
 Model IDs live only in `config/models.ts` and environment variables. A task remains on its configured tier and falls back when a provider is not configured, rate-limited, or unavailable. The same instructions, brand kit, template, examples, and output contract go to every model.
 
+Current Gemini embeddings use `gemini-embedding-001`, the embedding model exposed by the connected Gemini project.
+
 ## Setup
 
 1. Install dependencies with `npm install`.

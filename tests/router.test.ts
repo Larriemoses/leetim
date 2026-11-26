@@ -20,6 +20,20 @@ describe("model router", () => {
     expect(calls).toBe(2);
   });
 
+  it("falls back after a provider 503 capacity error", async () => {
+    let calls = 0;
+    const caller: CompletionCaller = async () => {
+      calls += 1;
+      if (calls === 1) throw new OpenAI.APIError(503, { message: "high demand" }, "high demand", new Headers());
+      return { content: "capacity fallback", tokens: 9 };
+    };
+    const result = await routeCompletion({ tier: "heavy", task: "complex_code", system: "rules", user: "solve", temperature: 0.2 }, caller);
+    expect(result.content).toBe("capacity fallback");
+    expect(result.provider).toBe("groq");
+    expect(result.fallbackUsed).toBe(true);
+    expect(calls).toBe(2);
+  });
+
   it("catches an incorrect exact price in flyer output", () => {
     const output = JSON.stringify({
       headline: "A clear offer", subheading: "Made for you", body: "Get started today", cta: "Book now",

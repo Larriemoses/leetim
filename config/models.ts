@@ -11,7 +11,7 @@ const envSchema = z.object({
   GEMINI_HEAVY_MODEL: z.string().default("gemini-3.8-flash"),
   GEMINI_STANDARD_MODEL: z.string().default("gemini-3.8-flash"),
   GEMINI_LIGHT_MODEL: z.string().default("gemini-3.5-flash-lite"),
-  GEMINI_EMBEDDING_MODEL: z.string().default("gemini-embedding-2"),
+  GEMINI_EMBEDDING_MODEL: z.string().default("gemini-embedding-001"),
   GROQ_HEAVY_MODEL: z.string().default("openai/gpt-oss-120b"),
   GROQ_LIGHT_MODEL: z.string().default("openai/gpt-oss-20b"),
   OPENROUTER_FREE_MODEL: z.string().default("openrouter/free"),
