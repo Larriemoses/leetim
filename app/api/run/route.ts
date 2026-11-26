@@ -14,6 +14,7 @@ const requestSchema = z.object({
   template: z.string().max(20_000).optional(),
   customInstructions: z.string().max(5_000).optional(),
   concise: z.boolean().default(false),
+  history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(20_000) })).max(20).default([]),
 });
 
 export async function POST(request: Request) {

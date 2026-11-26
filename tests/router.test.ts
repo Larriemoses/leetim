@@ -4,6 +4,7 @@ import { clearRestingModels, routeCompletion, type CompletionCaller } from "@/li
 import { validateFlyerOutput } from "@/lib/output-validation";
 import { starterBrand, starterTemplate } from "@/lib/library";
 import { detectWorkload } from "@/lib/workload";
+import { buildPrompt } from "@/lib/prompts";
 
 describe("model router", () => {
   beforeEach(() => clearRestingModels());
@@ -83,4 +84,12 @@ describe("automatic workload detection", () => {
   it("routes greetings as light work", () => expect(detectWorkload("Hey, good evening" )).toBe("light"));
   it("routes implementation problems as technical work", () => expect(detectWorkload("Debug this Next.js API error" )).toBe("technical"));
   it("routes strategic analysis as heavy work", () => expect(detectWorkload("Compare these options and create a detailed strategy" )).toBe("heavy"));
+});
+
+describe("conversation prompts", () => {
+  it("includes recent messages for follow-up requests", () => {
+    const prompt = buildPrompt({ request: "Continue the message", workload: "light", history: [{ role: "user", content: "Write a welcome note" }, { role: "assistant", content: "Welcome to our community" }] });
+    expect(prompt.user).toContain("Welcome to our community");
+    expect(prompt.user).toContain("LATEST USER MESSAGE\nContinue the message");
+  });
 });

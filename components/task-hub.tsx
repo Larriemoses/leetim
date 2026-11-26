@@ -29,6 +29,8 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   const [view, setView] = useState<View>("chat");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [modelChoice, setModelChoice] = useState<ModelChoice>("auto");
+  const [chatTitle, setChatTitle] = useState("New conversation");
+  const [renamingChat, setRenamingChat] = useState(false);
   const [allowFallback, setAllowFallback] = useState(true);
   const [profile, setProfile] = useState<Profile>({ displayName: accountEmail.split("@")[0], role: "", avatar: "", customInstructions: "", concise: false });
   const [showIntro, setShowIntro] = useState(false);
@@ -94,7 +96,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   }
 
   function newChat() {
-    setMessages([]); setRequest(""); setView("chat"); setSidebarOpen(false);
+    setMessages([]); setRequest(""); setChatTitle("New conversation"); setView("chat"); setSidebarOpen(false);
   }
 
   function chooseSuggestion(suggestion: (typeof suggestions)[number]) {
@@ -106,12 +108,13 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     const prompt = request.trim();
     if (prompt.length < 3 || loading) return;
     const userMessage: Message = { id: crypto.randomUUID(), role: "user", content: prompt };
+    if (messages.length === 0) setChatTitle(prompt.length > 42 ? `${prompt.slice(0, 42).trim()}…` : prompt);
     setMessages((current) => [...current, userMessage]);
     setRequest(""); setLoading(true);
     try {
       const response = await fetch("/api/run", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request: prompt, modelChoice, allowFallback, brandKit: selectedBrand ? JSON.stringify(selectedBrand) : undefined, customInstructions: profile.customInstructions || undefined, concise: profile.concise }),
+        body: JSON.stringify({ request: prompt, modelChoice, allowFallback, brandKit: selectedBrand ? JSON.stringify(selectedBrand) : undefined, customInstructions: profile.customInstructions || undefined, concise: profile.concise, history: messages.filter((message) => !message.error).slice(-20).map(({ role, content }) => ({ role, content })) }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Task failed");
@@ -155,7 +158,8 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     <section className="main-pane">
       <header className="chat-header">
         <button className="menu-button icon-button" onClick={() => setSidebarOpen(true)} type="button" aria-label="Open sidebar"><Icon name="menu" /></button>
-        <div className="header-title"><strong>{view === "chat" ? "New conversation" : view === "library" ? "Brand library" : view === "activity" ? "Activity" : view === "connections" ? "Connections" : "Settings"}</strong>{view === "chat" && <span>Effort is selected automatically</span>}</div>
+        <div className="header-title">{view === "chat" && renamingChat ? <input autoFocus className="title-input" maxLength={80} onBlur={() => setRenamingChat(false)} onChange={(event) => setChatTitle(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Escape") setRenamingChat(false); }} value={chatTitle} /> : <strong>{view === "chat" ? chatTitle : view === "library" ? "Brand library" : view === "activity" ? "Activity" : view === "connections" ? "Connections" : "Settings"}</strong>}{view === "chat" && <span>Effort is selected automatically</span>}</div>
+        {view === "chat" && <button className="rename-button icon-button" onClick={() => setRenamingChat(true)} type="button" aria-label="Rename conversation"><Icon name="edit" /></button>}
         {view !== "chat" && <button className="text-button" onClick={() => setView("chat")} type="button"><Icon name="arrow-left" /> Back to chat</button>}
       </header>
 
@@ -193,9 +197,67 @@ function Welcome({ name, onChoose }: { name: string; onChoose: (suggestion: (typ
 function ChatMessage({ message, profile }: { message: Message; profile: Profile }) {
   return <div className={`message ${message.role}`}>
     {message.role === "assistant" && <LeetimLogo compact />}
-    <div className={message.error ? "message-body message-error" : "message-body"}><pre>{message.content}</pre>{message.result && <div className="message-meta"><span>{message.result.provider} · {message.result.model}</span><span>{message.result.workload} workload</span>{message.result.fallbackUsed && <span>Fallback used</span>}</div>}</div>
+    <div className={message.error ? "message-body message-error" : "message-body"}><FormattedContent content={message.content} />{message.result && <div className="message-meta"><span>{message.result.provider} · {message.result.model}</span><span>{message.result.workload} workload</span>{message.result.fallbackUsed && <span>Fallback used</span>}</div>}<MessageActions content={message.content} id={message.id} /></div>
     {message.role === "user" && <Avatar profile={profile} />}
   </div>;
+}
+
+function FormattedContent({ content }: { content: string }) {
+  const lines = content.replace(/\\n/g, "\n").replace(/\\([*_#`])/g, "$1").split("\n");
+  const blocks: ReactNode[] = [];
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index].trimEnd();
+    if (!line.trim()) { index += 1; continue; }
+    if (line.trim().startsWith("```")) {
+      const language = line.trim().slice(3);
+      const code: string[] = [];
+      index += 1;
+      while (index < lines.length && !lines[index].trim().startsWith("```")) { code.push(lines[index]); index += 1; }
+      blocks.push(<pre className="code-block" key={`code-${index}`}><span>{language || "code"}</span><code>{code.join("\n")}</code></pre>);
+      index += 1; continue;
+    }
+    const heading = line.match(/^(#{1,3})\s+(.+)$/);
+    if (heading) { blocks.push(<h3 key={`heading-${index}`}>{formatInline(heading[2])}</h3>); index += 1; continue; }
+    if (/^[-*]\s+/.test(line)) {
+      const items: string[] = [];
+      while (index < lines.length && /^[-*]\s+/.test(lines[index].trim())) { items.push(lines[index].trim().replace(/^[-*]\s+/, "")); index += 1; }
+      blocks.push(<ul key={`list-${index}`}>{items.map((item, itemIndex) => <li key={itemIndex}>{formatInline(item)}</li>)}</ul>); continue;
+    }
+    if (/^\d+\.\s+/.test(line)) {
+      const items: string[] = [];
+      while (index < lines.length && /^\d+\.\s+/.test(lines[index].trim())) { items.push(lines[index].trim().replace(/^\d+\.\s+/, "")); index += 1; }
+      blocks.push(<ol key={`ordered-${index}`}>{items.map((item, itemIndex) => <li key={itemIndex}>{formatInline(item)}</li>)}</ol>); continue;
+    }
+    const paragraph = [line.trim()];
+    index += 1;
+    while (index < lines.length && lines[index].trim() && !/^(#{1,3})\s+|^[-*]\s+|^\d+\.\s+|^```/.test(lines[index].trim())) { paragraph.push(lines[index].trim()); index += 1; }
+    blocks.push(<p key={`paragraph-${index}`}>{formatInline(paragraph.join(" "))}</p>);
+  }
+  return <div className="formatted-content">{blocks}</div>;
+}
+
+function formatInline(text: string) {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("`") && part.endsWith("`")) return <code key={index}>{part.slice(1, -1)}</code>;
+    return part;
+  });
+}
+
+function MessageActions({ content, id }: { content: string; id: string }) {
+  const [status, setStatus] = useState<"" | "copied" | "shared">("");
+  async function copy() {
+    try { await navigator.clipboard.writeText(content); setStatus("copied"); window.setTimeout(() => setStatus(""), 1400); } catch { setStatus(""); }
+  }
+  async function share() {
+    try {
+      if (navigator.share) { await navigator.share({ text: content, title: "Shared from Leetim" }); setStatus("shared"); }
+      else await copy();
+      window.setTimeout(() => setStatus(""), 1400);
+    } catch { setStatus(""); }
+  }
+  return <div className="message-actions" data-message={id}><button onClick={() => void copy()} type="button" aria-label="Copy message"><Icon name={status === "copied" ? "check" : "copy"} /></button><button onClick={() => void share()} type="button" aria-label="Share message"><Icon name={status === "shared" ? "check" : "share"} /></button>{status && <span>{status}</span>}</div>;
 }
 
 function NavButton({ active, icon, label, onClick }: { active: boolean; icon: IconName; label: string; onClick: () => void }) {
@@ -232,7 +294,7 @@ function LeetimLogo({ compact = false, hero = false }: { compact?: boolean; hero
   return <div className={hero ? "leetim-logo hero-logo" : "leetim-logo"} aria-label="Leetim"><span>le</span><i className="brand-bars"><b /><b /><b /></i><span>tim</span></div>;
 }
 
-type IconName = "plus" | "chat" | "library" | "activity" | "link" | "settings" | "menu" | "close" | "arrow-left" | "arrow-right" | "arrow-up" | "paperclip" | "sparkles" | "gauge" | "shield" | "user" | "upload" | "sliders" | "logout" | "suggestion-0" | "suggestion-1" | "suggestion-2" | "suggestion-3";
+type IconName = "plus" | "chat" | "library" | "activity" | "link" | "settings" | "menu" | "close" | "arrow-left" | "arrow-right" | "arrow-up" | "paperclip" | "sparkles" | "gauge" | "shield" | "user" | "upload" | "sliders" | "logout" | "edit" | "copy" | "share" | "check" | "suggestion-0" | "suggestion-1" | "suggestion-2" | "suggestion-3";
 
 function Icon({ name }: { name: IconName }) {
   const common = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
@@ -251,6 +313,10 @@ function Icon({ name }: { name: IconName }) {
     shield: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></>,
     user: <><circle cx="12" cy="8" r="4" /><path d="M4 22a8 8 0 0 1 16 0" /></>, upload: <><path d="M12 16V4M7 9l5-5 5 5M5 20h14" /></>,
     sliders: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>, logout: <><path d="M10 17l5-5-5-5M15 12H3M21 19V5a2 2 0 0 0-2-2h-5" /></>,
+    edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z" /></>,
+    copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" /></>,
+    share: <><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4" /></>,
+    check: <><path d="m5 12 4 4L19 6" /></>,
     "suggestion-0": <><path d="M9 18h6M10 22h4" /><path d="M8.5 14.5A7 7 0 1 1 15.5 14.5C14.5 15.3 14 16 14 18h-4c0-2-.5-2.7-1.5-3.5z" /></>,
     "suggestion-1": <><path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4" /></>,
     "suggestion-2": <><path d="M4 19V9M10 19V5M16 19v-7M22 19V3" /></>,

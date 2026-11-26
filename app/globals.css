@@ -52,6 +52,8 @@ button { color:inherit; }
 .header-title { display:flex; flex-direction:column; min-width:0; }
 .header-title strong { font-size:15px; }
 .header-title span { margin-top:2px; color:var(--muted); font-size:12px; text-transform:capitalize; }
+.title-input { width:min(440px,55vw); padding:5px 7px; border:1px solid var(--line-bright); border-radius:6px; background:var(--raised); color:var(--text); font-size:14px; outline:none; }
+.rename-button { margin-left:auto; }
 .text-button { margin-left:auto; display:flex; align-items:center; gap:5px; border:0; background:transparent; color:var(--accent); cursor:pointer; }
 .chat-view { min-height:0; flex:1; display:flex; flex-direction:column; }
 .conversation { flex:1; overflow-y:auto; padding:34px 20px 150px; }
@@ -74,11 +76,25 @@ button { color:inherit; }
 .avatar { flex:0 0 30px; width:30px; height:30px; border-radius:8px; font-size:10px; }
 .message-body { min-width:0; max-width:calc(100% - 44px); line-height:1.68; }
 .message.user .message-body { max-width:78%; padding:11px 15px; border:1px solid var(--line); border-radius:14px 14px 4px 14px; background:var(--soft); }
-.message-body pre { margin:0; white-space:pre-wrap; word-wrap:break-word; font:inherit; }
+.formatted-content { display:grid; gap:11px; }
+.formatted-content p,.formatted-content h3,.formatted-content ul,.formatted-content ol { margin:0; }
+.formatted-content h3 { margin-top:4px; font-size:16px; font-weight:700; letter-spacing:-.02em; }
+.formatted-content ul,.formatted-content ol { display:grid; gap:6px; padding-left:22px; }
+.formatted-content li { padding-left:2px; }
+.formatted-content code:not(.code-block code) { padding:2px 5px; border:1px solid var(--line); border-radius:4px; color:var(--blue); background:var(--soft); font-size:.9em; }
+.code-block { overflow:auto; margin:3px 0; border:1px solid var(--line); border-radius:9px; background:#08080a; }
+.code-block>span { display:block; padding:7px 11px; border-bottom:1px solid var(--line); color:var(--muted); font-size:10px; text-transform:uppercase; }
+.code-block code { display:block; padding:13px; white-space:pre; font:12px/1.6 "SFMono-Regular",Consolas,monospace; }
 .message-error { color:var(--danger); }
 .message-meta { display:flex; flex-wrap:wrap; gap:7px; margin-top:12px; }
 .message-meta span { padding:4px 7px; border:1px solid var(--line); border-radius:5px; color:var(--muted); background:var(--raised); font-size:11px; }
-.message-body ul { margin:12px 0 0; padding:10px 10px 10px 28px; border:1px solid rgba(255,105,111,.22); border-radius:8px; color:var(--danger); background:rgba(255,105,111,.07); font-size:13px; }
+.message-actions { min-height:25px; display:flex; align-items:center; gap:3px; margin-top:8px; opacity:0; transition:opacity .15s ease; }
+.message:hover .message-actions,.message-actions:focus-within { opacity:1; }
+.message-actions button { width:27px; height:27px; display:grid; place-items:center; padding:0; border:0; border-radius:6px; color:var(--muted); background:transparent; cursor:pointer; }
+.message-actions button:hover { color:var(--text); background:var(--hover); }
+.message-actions svg { width:14px; height:14px; }.message-actions span { color:var(--green); font-size:9px; text-transform:capitalize; }
+.message.user .message-actions { justify-content:flex-end; }
+.message-error ul { margin:12px 0 0; padding:10px 10px 10px 28px; border:1px solid rgba(255,105,111,.22); border-radius:8px; color:var(--danger); background:rgba(255,105,111,.07); font-size:13px; }
 .thinking { display:flex; gap:4px; padding:8px 0; }
 .thinking i { width:6px; height:6px; border-radius:50%; background:#929690; animation:pulse 1.2s infinite; }
 .thinking i:nth-child(2) { animation-delay:.16s; }.thinking i:nth-child(3) { animation-delay:.32s; }
