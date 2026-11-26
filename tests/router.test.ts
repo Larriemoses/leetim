@@ -34,6 +34,27 @@ describe("model router", () => {
     expect(calls).toBe(2);
   });
 
+  it("uses only the manually selected model when fallback is disabled", async () => {
+    const attempted: string[] = [];
+    const caller: CompletionCaller = async (target) => {
+      attempted.push(`${target.provider}:${target.model}`);
+      return { content: "manual answer", tokens: 7 };
+    };
+    const result = await routeCompletion({
+      tier: "standard",
+      workload: "technical",
+      modelChoice: "groq-light",
+      allowFallback: false,
+      task: "general_chat",
+      system: "rules",
+      user: "solve",
+      temperature: 0.2,
+    }, caller);
+    expect(attempted).toEqual(["groq:openai/gpt-oss-20b"]);
+    expect(result.workload).toBe("technical");
+    expect(result.fallbackUsed).toBe(false);
+  });
+
   it("catches an incorrect exact price in flyer output", () => {
     const output = JSON.stringify({
       headline: "A clear offer", subheading: "Made for you", body: "Get started today", cta: "Book now",

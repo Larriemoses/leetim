@@ -1,8 +1,8 @@
 # Leetim
 
-Leetim routes each job to an appropriate free-tier model while preserving one prompt package, one approval boundary, and one audit trail. It drafts content; it never sends email or publishes posts without a separate user approval action.
+Leetim is a general-purpose AI workspace that routes each request to an appropriate free-tier model while preserving one prompt package, one approval boundary, and one audit trail. It drafts content; it never sends email or publishes posts without a separate user approval action.
 
-The browser interface includes a task composer, reusable brand and template library, structured flyer checks, and model-usage activity. Supabase Auth protects the workspace, while server-only routes store library and activity data in Supabase.
+The browser interface includes open-ended chat, manual or automatic model routing, selectable workload levels, a reusable brand library, and model-usage activity. Supabase Auth protects the workspace, while server-only routes store library and activity data in Supabase.
 
 The Connections screen reports readiness for Gemini, Groq, OpenRouter, and Supabase without exposing credentials. Missing cloud keys are skipped safely and the router advances to the next configured cloud provider.
 
@@ -10,9 +10,9 @@ The Connections screen reports readiness for Gemini, Groq, OpenRouter, and Supab
 
 ```mermaid
 flowchart LR
-  UI[Next.js task screens] --> API[Server-only task API]
+  UI[Next.js chat interface] --> API[Server-only chat API]
   API --> P[Prompt package\nrequest + brand kit + template]
-  P --> R{Tier router}
+  P --> R{Model and workload router}
   R -->|Heavy| G[Gemini Flash]
   R -->|Standard fallback| Q[Groq GPT-OSS 120B]
   R -->|Light| L[Groq GPT-OSS 20B]
@@ -21,7 +21,7 @@ flowchart LR
   S --> D[Dashboard]
 ```
 
-Model IDs live only in `config/models.ts` and environment variables. A task remains on its configured tier and falls back when a provider is not configured, rate-limited, or unavailable. The same instructions, brand kit, template, examples, and output contract go to every model.
+Model IDs live only in `config/models.ts` and environment variables. Users may let Leetim choose automatically or select a specific model, with fallback either enabled or disabled. Workload levels control routing and response depth without forcing requests into hard-coded task categories. The same request and optional brand context go to every attempted model.
 
 Provider SDK retries are disabled because Leetim owns the fallback sequence. Each attempt has a 20-second ceiling, preventing one overloaded provider from blocking the rest of the route.
 
@@ -42,8 +42,6 @@ For Vercel, add the same variables to the Vercel project and redeploy. Supabase 
 Google sign-in requires the Google provider under Supabase **Authentication → Sign In / Providers** and both `http://localhost:3000/auth/callback` and the production `/auth/callback` URL in Supabase's redirect allow list. The server still enforces `LEETIM_ALLOWED_EMAILS` after Google authentication.
 
 Provider keys and the Supabase secret key are read only by server code. Do not put secrets in variables prefixed with `NEXT_PUBLIC_`; only the Supabase URL and publishable key are intended for the browser.
-
-Flyer output is parsed as JSON and checked against its selected template. Product name, price, link, and phone must exactly match the selected brand kit, and blocked words trigger one automatic repair attempt before the draft is flagged for review.
 
 ## Commands
 

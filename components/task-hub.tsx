@@ -1,43 +1,42 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { taskConfig, type TaskName } from "@/lib/tasks";
+import { FormEvent, KeyboardEvent, useCallback, useEffect, useState } from "react";
 import { starterBrand, starterTemplate, type BrandKit, type ContentTemplate } from "@/lib/library";
 
 type View = "chat" | "library" | "activity" | "connections";
-type Result = { content: string; provider: string; model: string; tier: string; fallbackUsed: boolean; durationMs: number; tokens: number; validation?: { valid: boolean; errors: string[]; reviewRequired: boolean } };
+type Workload = "light" | "standard" | "heavy" | "technical";
+type ModelChoice = "auto" | "gemini" | "groq-heavy" | "groq-light" | "openrouter-free";
+type Result = { content: string; provider: string; model: string; tier: string; workload: Workload; fallbackUsed: boolean; durationMs: number; tokens: number };
 type Message = { id: string; role: "user" | "assistant"; content: string; result?: Result; error?: boolean };
 type Run = { id: number; created_at: string; task: string; tier: string; provider: string; model: string; fallback_used: boolean; duration_ms: number; tokens: number };
 type Usage = { provider: string; model: string; requests: number; tokens: number };
 type Connection = { id: string; label: string; configured: boolean; detail: string };
 
 const libraryKey = "ai-task-hub-library-v1";
-const suggestions: { task: TaskName; title: string; prompt: string }[] = [
-  { task: "email_draft", title: "Draft a reply", prompt: "Draft a warm, concise reply to this email:" },
-  { task: "brand_post", title: "Write a brand post", prompt: "Write a social post announcing:" },
-  { task: "document_summary", title: "Summarise a document", prompt: "Summarise the following and list the key decisions:" },
-  { task: "complex_code", title: "Work through code", prompt: "Help me debug or build the following:" },
+const suggestions = [
+  { title: "Think through an idea", prompt: "Help me think through this idea, including tradeoffs and next steps:" },
+  { title: "Write something", prompt: "Help me write the following in a clear, natural voice:" },
+  { title: "Analyse information", prompt: "Analyse the following and surface the most important insights:" },
+  { title: "Solve a technical problem", prompt: "Help me solve this technical problem step by step:" },
 ];
 
 export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onSignOut: () => Promise<void> }) {
   const [view, setView] = useState<View>("chat");
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [task, setTask] = useState<TaskName>("email_draft");
+  const [workload, setWorkload] = useState<Workload>("standard");
+  const [modelChoice, setModelChoice] = useState<ModelChoice>("auto");
+  const [allowFallback, setAllowFallback] = useState(true);
   const [request, setRequest] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [brands, setBrands] = useState<BrandKit[]>([starterBrand]);
   const [templates, setTemplates] = useState<ContentTemplate[]>([starterTemplate]);
   const [brandId, setBrandId] = useState(starterBrand.id);
-  const [templateId, setTemplateId] = useState(starterTemplate.id);
   const [storageMode, setStorageMode] = useState<"local" | "supabase">("local");
   const [runs, setRuns] = useState<Run[]>([]);
   const [usage, setUsage] = useState<Usage[]>([]);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(false);
-  const selected = taskConfig[task];
-  const tasks = useMemo(() => Object.entries(taskConfig) as [TaskName, (typeof taskConfig)[TaskName]][], []);
   const selectedBrand = brands.find((brand) => brand.id === brandId);
-  const selectedTemplate = templates.find((template) => template.id === templateId);
 
   const loadDashboard = useCallback(async () => {
     const response = await fetch("/api/dashboard");
@@ -88,7 +87,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   }
 
   function chooseSuggestion(suggestion: (typeof suggestions)[number]) {
-    setTask(suggestion.task); setRequest(suggestion.prompt);
+    setRequest(suggestion.prompt);
   }
 
   async function submit(event?: FormEvent) {
@@ -101,7 +100,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     try {
       const response = await fetch("/api/run", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task, request: prompt, brandKit: selectedBrand ? JSON.stringify(selectedBrand) : undefined, template: selectedTemplate && task === "flyer_copy" ? JSON.stringify(selectedTemplate) : undefined }),
+        body: JSON.stringify({ request: prompt, workload, modelChoice, allowFallback, brandKit: selectedBrand ? JSON.stringify(selectedBrand) : undefined }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Task failed");
@@ -122,15 +121,15 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
       <div className="sidebar-head"><LeetimLogo /><button className="sidebar-close" onClick={() => setSidebarOpen(false)} type="button" aria-label="Close sidebar">×</button></div>
       <button className="new-chat" onClick={newChat} type="button"><span>＋</span> New chat</button>
       <div className="sidebar-section"><p>Workspace</p><button className={view === "chat" ? "side-link active" : "side-link"} onClick={() => { setView("chat"); setSidebarOpen(false); }} type="button"><span className="side-icon">◯</span>Current chat</button><button className={view === "library" ? "side-link active" : "side-link"} onClick={() => { setView("library"); setSidebarOpen(false); }} type="button"><span className="side-icon">◇</span>Brand library</button><button className={view === "activity" ? "side-link active" : "side-link"} onClick={() => { setView("activity"); setSidebarOpen(false); }} type="button"><span className="side-icon">▥</span>Activity</button><button className={view === "connections" ? "side-link active" : "side-link"} onClick={() => { setView("connections"); setSidebarOpen(false); }} type="button"><span className="side-icon">⌁</span>Connections</button></div>
-      <div className="sidebar-section recent"><p>Task modes</p>{tasks.slice(0, 6).map(([key, item]) => <button className={task === key && view === "chat" ? "side-link active" : "side-link"} key={key} onClick={() => { setTask(key); setView("chat"); setSidebarOpen(false); }} type="button">{item.label}</button>)}</div>
+      <div className="sidebar-section recent"><p>Routing</p><div className="routing-summary"><strong>{modelChoice === "auto" ? "Automatic model" : "Manual model"}</strong><span>{workload} workload</span><small>{allowFallback ? "Fallback enabled" : "Exact model only"}</small></div></div>
       <div className="sidebar-foot"><div><span className="status-dot" /><strong>Approval mode</strong></div><small>Nothing sends without you</small><div className="account-row"><span title={accountEmail}>{accountEmail}</span><button onClick={() => void onSignOut()} type="button">Sign out</button></div></div>
     </aside>
 
     <section className="main-pane">
       <header className="chat-header">
         <button className="menu-button" onClick={() => setSidebarOpen(true)} type="button" aria-label="Open sidebar">☰</button>
-        <div className="header-title"><strong>{view === "chat" ? "New conversation" : view === "library" ? "Brand library" : view === "activity" ? "Activity" : "Connections"}</strong>{view === "chat" && <span>{selected.tier} route</span>}</div>
-        {view === "chat" ? <select className="task-select" aria-label="Task mode" value={task} onChange={(event) => setTask(event.target.value as TaskName)}>{tasks.map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</select> : <button className="text-button" onClick={() => setView("chat")} type="button">Back to chat</button>}
+        <div className="header-title"><strong>{view === "chat" ? "New conversation" : view === "library" ? "Brand library" : view === "activity" ? "Activity" : "Connections"}</strong>{view === "chat" && <span>{modelChoice === "auto" ? "auto routing" : "manual model"}</span>}</div>
+        {view === "chat" ? <div className="model-controls"><select aria-label="Model" value={modelChoice} onChange={(event) => setModelChoice(event.target.value as ModelChoice)}><option value="auto">Auto model</option><option value="gemini">Gemini 3.8 Flash</option><option value="groq-heavy">Groq GPT-OSS 120B</option><option value="groq-light">Groq GPT-OSS 20B</option><option value="openrouter-free">OpenRouter Free</option></select><select aria-label="Workload" value={workload} onChange={(event) => setWorkload(event.target.value as Workload)}><option value="light">Light</option><option value="standard">Standard</option><option value="heavy">Heavy</option><option value="technical">Technical</option></select></div> : <button className="text-button" onClick={() => setView("chat")} type="button">Back to chat</button>}
       </header>
 
       {view === "chat" && <div className="chat-view">
@@ -142,8 +141,9 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
           <form className="chat-composer" onSubmit={submit}>
             <textarea aria-label="Message" placeholder="Message Leetim…" value={request} onChange={(event) => setRequest(event.target.value)} onKeyDown={handleComposerKey} rows={2} />
             <div className="composer-toolbar">
-              <details className="context-menu"><summary>＋ Context</summary><div className="context-popover"><label>Brand<select value={brandId} onChange={(event) => setBrandId(event.target.value)}><option value="">No brand kit</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label>{task === "flyer_copy" && <label>Template<select value={templateId} onChange={(event) => setTemplateId(event.target.value)}><option value="">No template</option>{templates.filter((item) => !item.brandKitId || item.brandKitId === brandId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}<small>{selectedBrand ? `${selectedBrand.name} will be sent with this message.` : "No saved context selected."}</small></div></details>
-              <span className={`route-badge ${selected.tier}`}>{selected.tier}</span>
+              <details className="context-menu"><summary>＋ Context</summary><div className="context-popover"><label>Brand<select value={brandId} onChange={(event) => setBrandId(event.target.value)}><option value="">No brand kit</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label><small>{selectedBrand ? `${selectedBrand.name} will be sent with this message.` : "No saved context selected."}</small></div></details>
+              <label className="fallback-toggle"><input checked={allowFallback} onChange={(event) => setAllowFallback(event.target.checked)} type="checkbox" />Fallback</label>
+              <span className={`route-badge ${workload === "technical" ? "heavy" : workload}`}>{workload}</span>
               <button className="send-button" disabled={loading || request.trim().length < 3} type="submit" aria-label="Send message">↑</button>
             </div>
           </form>
@@ -165,7 +165,7 @@ function Welcome({ onChoose }: { onChoose: (suggestion: (typeof suggestions)[num
 function ChatMessage({ message }: { message: Message }) {
   return <div className={`message ${message.role}`}>
     {message.role === "assistant" && <LeetimLogo compact />}
-    <div className={message.error ? "message-body message-error" : "message-body"}><pre>{message.content}</pre>{message.result && <div className="message-meta"><span>{message.result.provider} · {message.result.model}</span>{message.result.fallbackUsed && <span>Fallback used</span>}{message.result.validation?.valid && <span>Checks passed</span>}{message.result.validation?.reviewRequired && <span>Review required</span>}</div>}{message.result?.validation?.errors.length ? <ul>{message.result.validation.errors.map((error) => <li key={error}>{error}</li>)}</ul> : null}</div>
+    <div className={message.error ? "message-body message-error" : "message-body"}><pre>{message.content}</pre>{message.result && <div className="message-meta"><span>{message.result.provider} · {message.result.model}</span><span>{message.result.workload} workload</span>{message.result.fallbackUsed && <span>Fallback used</span>}</div>}</div>
   </div>;
 }
 

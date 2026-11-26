@@ -1,9 +1,9 @@
 import OpenAI from "openai";
-import { providers, tiers, type ModelTarget, type TierName } from "@/config/models";
+import { providers, selectableModels, tiers, type ModelChoiceId, type ModelTarget, type TierName, type WorkloadName } from "@/config/models";
 import { getSupabaseAdmin } from "@/lib/supabase";
 
-type CompletionInput = { tier: TierName; system: string; user: string; temperature: number; task: string };
-export type RoutedCompletion = { content: string; provider: ModelTarget["provider"]; model: string; tier: TierName; fallbackUsed: boolean; tokens: number; durationMs: number };
+type CompletionInput = { tier: TierName; workload?: WorkloadName; modelChoice?: ModelChoiceId; allowFallback?: boolean; system: string; user: string; temperature: number; task: string };
+export type RoutedCompletion = { content: string; provider: ModelTarget["provider"]; model: string; tier: TierName; workload: WorkloadName; fallbackUsed: boolean; tokens: number; durationMs: number };
 export type CompletionCaller = (target: ModelTarget, input: CompletionInput) => Promise<{ content: string; tokens: number }>;
 
 const restingUntil = new Map<string, number>();
@@ -38,7 +38,7 @@ async function logRun(result: RoutedCompletion, task: string) {
   await Promise.all([
     supabase.from("runs").insert({
       task,
-      tier: result.tier,
+      tier: result.workload,
       provider: result.provider,
       model: result.model,
       fallback_used: result.fallbackUsed,
@@ -54,7 +54,11 @@ async function logRun(result: RoutedCompletion, task: string) {
 }
 
 export async function routeCompletion(input: CompletionInput, caller: CompletionCaller = defaultCaller): Promise<RoutedCompletion> {
-  const targets = tiers[input.tier];
+  const automaticTargets = tiers[input.tier];
+  const selected = input.modelChoice && input.modelChoice !== "auto" ? selectableModels[input.modelChoice] : null;
+  const targets = selected
+    ? [selected, ...(input.allowFallback ? automaticTargets.filter((target) => targetKey(target) !== targetKey(selected)) : [])]
+    : automaticTargets;
   const failures: string[] = [];
 
   for (const [index, target] of targets.entries()) {
@@ -63,7 +67,7 @@ export async function routeCompletion(input: CompletionInput, caller: Completion
     const started = Date.now();
     try {
       const answer = await caller(target, input);
-      const result: RoutedCompletion = { ...answer, provider: target.provider, model: target.model, tier: input.tier, fallbackUsed: index > 0, durationMs: Date.now() - started };
+      const result: RoutedCompletion = { ...answer, provider: target.provider, model: target.model, tier: input.tier, workload: input.workload ?? input.tier, fallbackUsed: index > 0, durationMs: Date.now() - started };
       await logRun(result, input.task);
       return result;
     } catch (error) {
@@ -72,7 +76,7 @@ export async function routeCompletion(input: CompletionInput, caller: Completion
       failures.push(`${key}: ${error instanceof Error ? error.message : "request failed"}`);
     }
   }
-  throw new Error(`All ${input.tier} models are resting. Queue this task and retry later. ${failures.join(" | ")}`);
+  throw new Error(`No model could complete this request. Try another model or retry shortly. ${failures.join(" | ")}`);
 }
 
 export function clearRestingModels() { restingUntil.clear(); }
