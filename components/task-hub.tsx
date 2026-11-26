@@ -3,14 +3,17 @@
 import { ChangeEvent, FormEvent, KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import Image from "next/image";
 import { starterBrand, starterTemplate, type BrandKit, type ContentTemplate } from "@/lib/library";
+import { isImageGenerationRequest } from "@/lib/image-intent";
+import { loadGeneratedImage, saveGeneratedImage, type StoredImage } from "@/lib/image-store";
 
 type View = "chat" | "library" | "activity" | "connections" | "settings";
 type Workload = "light" | "standard" | "heavy" | "technical";
-type ModelChoice = "auto" | "gemini" | "groq-heavy" | "groq-light" | "openrouter-free";
+type ModelChoice = "auto" | "gemini" | "gemini-light" | "groq-heavy" | "groq-light" | "openrouter-free";
 type Profile = { displayName: string; role: string; avatar: string; customInstructions: string; concise: boolean };
-type Result = { content: string; provider: string; model: string; tier: string; workload: Workload; fallbackUsed: boolean; durationMs: number; tokens: number };
-type Message = { id: string; role: "user" | "assistant"; content: string; result?: Result; error?: boolean };
+type Result = { content: string; provider: string; model: string; tier: string; workload: Workload | "image"; fallbackUsed: boolean; durationMs: number; tokens: number };
+type Message = { id: string; role: "user" | "assistant"; content: string; result?: Result; image?: StoredImage; error?: boolean };
 type Chat = { id: string; title: string; messages: Message[]; modelChoice: ModelChoice; updatedAt: number };
 type Run = { id: number; created_at: string; task: string; tier: string; provider: string; model: string; fallback_used: boolean; duration_ms: number; tokens: number };
 type Usage = { provider: string; model: string; requests: number; tokens: number };
@@ -27,6 +30,18 @@ const suggestions = [
   { title: "Analyse information", prompt: "Analyse the following and surface the most important insights:" },
   { title: "Solve a technical problem", prompt: "Help me solve this technical problem step by step:" },
 ];
+
+async function hydrateImages(messages: Message[]) {
+  return Promise.all(messages.map(async (message) => {
+    if (!message.image?.id || message.image.src) return message;
+    try { return { ...message, image: { ...message.image, src: await loadGeneratedImage(message.image.id) } }; }
+    catch { return message; }
+  }));
+}
+
+function messagesForStorage(messages: Message[]) {
+  return messages.map((message) => message.image ? { ...message, image: { ...message.image, src: undefined } } : message);
+}
 
 export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onSignOut: () => Promise<void> }) {
   const [view, setView] = useState<View>("chat");
@@ -91,7 +106,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
       try { parsedChats = savedChats ? JSON.parse(savedChats) : []; } catch { window.localStorage.removeItem(chatsKey); }
       if (parsedChats.length) {
         const latest = parsedChats.sort((a, b) => b.updatedAt - a.updatedAt)[0];
-        setChats(parsedChats); setCurrentChatId(latest.id); setChatTitle(latest.title); setMessages(latest.messages); setModelChoice(latest.modelChoice ?? "auto");
+        setChats(parsedChats); setCurrentChatId(latest.id); setChatTitle(latest.title); setMessages(await hydrateImages(latest.messages)); setModelChoice(latest.modelChoice ?? "auto");
       } else setCurrentChatId(crypto.randomUUID());
       setHistoryReady(true);
     }
@@ -101,7 +116,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   useEffect(() => {
     if (!historyReady || !currentChatId) return;
     setChats((current) => {
-      const chat: Chat = { id: currentChatId, title: chatTitle || "Untitled chat", messages: messages.slice(-30), modelChoice, updatedAt: Date.now() };
+      const chat: Chat = { id: currentChatId, title: chatTitle || "Untitled chat", messages: messagesForStorage(messages.slice(-30)), modelChoice, updatedAt: Date.now() };
       let next = [chat, ...current.filter((item) => item.id !== currentChatId)].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 15);
       try { window.localStorage.setItem(chatsKey, JSON.stringify(next)); }
       catch { next = next.slice(0, 6).map((item) => ({ ...item, messages: item.messages.slice(-12) })); try { window.localStorage.setItem(chatsKey, JSON.stringify(next)); } catch { /* Keep the current session usable if storage is full. */ } }
@@ -134,8 +149,8 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     setCurrentChatId(crypto.randomUUID()); setMessages([]); setRequest(""); setChatTitle("New conversation"); setModelChoice("auto"); setView("chat"); setSidebarOpen(false);
   }
 
-  function openChat(chat: Chat) {
-    setCurrentChatId(chat.id); setChatTitle(chat.title); setMessages(chat.messages); setModelChoice(chat.modelChoice ?? "auto"); setView("chat"); setSidebarOpen(false);
+  async function openChat(chat: Chat) {
+    setCurrentChatId(chat.id); setChatTitle(chat.title); setMessages(await hydrateImages(chat.messages)); setModelChoice(chat.modelChoice ?? "auto"); setView("chat"); setSidebarOpen(false);
   }
 
   function chooseSuggestion(suggestion: (typeof suggestions)[number]) {
@@ -151,13 +166,21 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     setMessages((current) => [...current, userMessage]);
     setRequest(""); setLoading(true);
     try {
-      const response = await fetch("/api/run", {
+      const imageRequest = isImageGenerationRequest(prompt);
+      const response = await fetch(imageRequest ? "/api/image" : "/api/run", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request: prompt, modelChoice, allowFallback, brandKit: selectedBrand ? JSON.stringify(selectedBrand) : undefined, customInstructions: profile.customInstructions || undefined, concise: profile.concise, history: messages.filter((message) => !message.error).slice(-20).map(({ role, content }) => ({ role, content })) }),
+        body: imageRequest
+          ? JSON.stringify({ prompt })
+          : JSON.stringify({ request: prompt, modelChoice, allowFallback, brandKit: selectedBrand ? JSON.stringify(selectedBrand) : undefined, customInstructions: profile.customInstructions || undefined, concise: profile.concise, history: messages.filter((message) => !message.error).slice(-20).map(({ role, content }) => ({ role, content })) }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Task failed");
-      setMessages((current) => [...current, { id: crypto.randomUUID(), role: "assistant", content: payload.content, result: payload }]);
+      const assistantId = crypto.randomUUID();
+      const image = payload.image ? { id: assistantId, alt: payload.image.alt, mimeType: payload.image.mimeType, src: payload.image.dataUrl } : undefined;
+      if (image?.src) {
+        try { await saveGeneratedImage(image.id, image.src); } catch { /* Keep it available for the current session. */ }
+      }
+      setMessages((current) => [...current, { id: assistantId, role: "assistant", content: payload.content, result: payload, image }]);
       void loadDashboard();
     } catch (caught) {
       setMessages((current) => [...current, { id: crypto.randomUUID(), role: "assistant", content: caught instanceof Error ? caught.message : "Task failed", error: true }]);
@@ -196,7 +219,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
       <div className="sidebar-head"><LeetimLogo /><button className="sidebar-close icon-button" onClick={() => setSidebarOpen(false)} type="button" aria-label="Close sidebar"><Icon name="close" /></button></div>
       <button className="new-chat" onClick={newChat} type="button"><Icon name="plus" /> New chat</button>
       <div className="sidebar-section"><p>Workspace</p><NavButton active={view === "chat"} icon="chat" label="Current chat" onClick={() => { setView("chat"); setSidebarOpen(false); }} /><NavButton active={view === "library"} icon="library" label="Brand library" onClick={() => { setView("library"); setSidebarOpen(false); }} /><NavButton active={view === "activity"} icon="activity" label="Activity" onClick={() => { setView("activity"); setSidebarOpen(false); }} /><NavButton active={view === "connections"} icon="link" label="Connections" onClick={() => { setView("connections"); setSidebarOpen(false); }} /></div>
-      <div className="sidebar-section recent"><p>Recent chats</p><div className="chat-history">{chats.length ? chats.slice(0, 10).map((chat) => <button className={chat.id === currentChatId ? "history-item active" : "history-item"} key={chat.id} onClick={() => openChat(chat)} title={chat.title} type="button"><Icon name="history" /><span>{chat.title}</span></button>) : <small>Your conversations will appear here.</small>}</div></div>
+      <div className="sidebar-section recent"><p>Recent chats</p><div className="chat-history">{chats.length ? chats.slice(0, 10).map((chat) => <button className={chat.id === currentChatId ? "history-item active" : "history-item"} key={chat.id} onClick={() => void openChat(chat)} title={chat.title} type="button"><Icon name="history" /><span>{chat.title}</span></button>) : <small>Your conversations will appear here.</small>}</div></div>
       <div className="sidebar-foot"><div className="approval-row"><span className="status-dot" /><div><strong>Approval mode</strong><small>Nothing sends without you</small></div></div><button className={view === "settings" ? "profile-button active" : "profile-button"} onClick={() => { setView("settings"); setSidebarOpen(false); }} type="button"><Avatar profile={profile} /><span><strong>{profile.displayName || "Your profile"}</strong><small>{accountEmail}</small></span><Icon name="settings" /></button></div>
     </aside>
 
@@ -219,7 +242,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
             <textarea aria-label="Message" placeholder="Message Leetim…" value={request} onChange={(event) => setRequest(event.target.value)} onKeyDown={handleComposerKey} rows={2} />
             <div className="composer-toolbar">
               <details className="context-menu"><summary><Icon name="paperclip" /> Context</summary><div className="context-popover"><label>Brand<select value={brandId} onChange={(event) => setBrandId(event.target.value)}><option value="">No brand kit</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label><small>{selectedBrand ? `${selectedBrand.name} will be sent with this message.` : "No saved context selected."}</small></div></details>
-              <label className="route-control model-picker"><Icon name="sparkles" /><span>Model</span><select aria-label="Choose AI model" value={modelChoice} onChange={(event) => setModelChoice(event.target.value as ModelChoice)}><option value="auto">Auto</option><option value="gemini">Gemini 3.8</option><option value="groq-heavy">Groq 120B</option><option value="groq-light">Groq 20B</option><option value="openrouter-free">OpenRouter</option></select></label>
+              <label className="route-control model-picker"><Icon name="sparkles" /><span>Model</span><select aria-label="Choose AI model" value={modelChoice} onChange={(event) => setModelChoice(event.target.value as ModelChoice)}><option value="auto">Auto</option><option value="gemini">Gemini 3.8</option><option value="gemini-light">Gemini 3.5 Lite</option><option value="groq-heavy">Groq 120B</option><option value="groq-light">Groq 20B</option><option value="openrouter-free">OpenRouter</option></select></label>
               <span className={modelChoice === "auto" ? "model-policy auto" : "model-policy exact"}>{modelChoice === "auto" ? "Smart fallback" : "Exact model"}</span>
               <span className="auto-effort"><Icon name="gauge" /> Auto effort</span>
               <button className="send-button" disabled={loading || request.trim().length < 3} type="submit" aria-label="Send message"><Icon name="arrow-up" /></button>
@@ -244,7 +267,7 @@ function Welcome({ name, onChoose }: { name: string; onChoose: (suggestion: (typ
 function ChatMessage({ message, profile }: { message: Message; profile: Profile }) {
   return <div className={`message ${message.role}`}>
     {message.role === "assistant" && <LeetimLogo compact />}
-    <div className={message.error ? "message-body message-error" : "message-body"}><FormattedContent content={message.content} />{message.result && <div className="message-meta"><span>{message.result.provider} · {message.result.model}</span><span>{message.result.workload} workload</span>{message.result.fallbackUsed && <span>Fallback used</span>}</div>}<MessageActions content={message.content} id={message.id} /></div>
+    <div className={message.error ? "message-body message-error" : "message-body"}><FormattedContent content={message.content} />{message.image && <GeneratedImage image={message.image} />}{message.result && <div className="message-meta"><span>{message.result.provider} · {message.result.model}</span><span>{message.result.workload} workload</span>{message.result.fallbackUsed && <span>Fallback used</span>}</div>}<MessageActions content={message.content} id={message.id} image={message.image} /></div>
     {message.role === "user" && <Avatar profile={profile} />}
   </div>;
 }
@@ -257,19 +280,34 @@ function FormattedContent({ content }: { content: string }) {
   }}>{markdown}</ReactMarkdown></div>;
 }
 
-function MessageActions({ content, id }: { content: string; id: string }) {
+function GeneratedImage({ image }: { image: StoredImage }) {
+  if (!image.src) return <div className="generated-image missing"><Icon name="image" /><span>This image is not available in this browser.</span></div>;
+  return <figure className="generated-image"><Image alt={image.alt} height={1024} src={image.src} unoptimized width={1024} /><figcaption>{image.alt}</figcaption></figure>;
+}
+
+function MessageActions({ content, id, image }: { content: string; id: string; image?: StoredImage }) {
   const [status, setStatus] = useState<"" | "copied" | "shared">("");
   async function copy() {
     try { await navigator.clipboard.writeText(content); setStatus("copied"); window.setTimeout(() => setStatus(""), 1400); } catch { setStatus(""); }
   }
   async function share() {
     try {
-      if (navigator.share) { await navigator.share({ text: content, title: "Shared from Leetim" }); setStatus("shared"); }
+      if (navigator.share && image?.src) {
+        const blob = await (await fetch(image.src)).blob();
+        const file = new File([blob], `leetim-${id}.jpg`, { type: image.mimeType });
+        if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], text: image.alt, title: "Shared from Leetim" });
+        else await navigator.share({ text: content, title: "Shared from Leetim" });
+        setStatus("shared");
+      } else if (navigator.share) { await navigator.share({ text: content, title: "Shared from Leetim" }); setStatus("shared"); }
       else await copy();
       window.setTimeout(() => setStatus(""), 1400);
     } catch { setStatus(""); }
   }
-  return <div className="message-actions" data-message={id}><button onClick={() => void copy()} type="button" aria-label="Copy message"><Icon name={status === "copied" ? "check" : "copy"} /></button><button onClick={() => void share()} type="button" aria-label="Share message"><Icon name={status === "shared" ? "check" : "share"} /></button>{status && <span>{status}</span>}</div>;
+  function download() {
+    if (!image?.src) return;
+    const link = document.createElement("a"); link.href = image.src; link.download = `leetim-${id}.jpg`; link.click();
+  }
+  return <div className="message-actions" data-message={id}><button onClick={() => void copy()} type="button" aria-label="Copy message"><Icon name={status === "copied" ? "check" : "copy"} /></button>{image?.src && <button onClick={download} type="button" aria-label="Download image"><Icon name="download" /></button>}<button onClick={() => void share()} type="button" aria-label="Share message"><Icon name={status === "shared" ? "check" : "share"} /></button>{status && <span>{status}</span>}</div>;
 }
 
 function NavButton({ active, icon, label, onClick }: { active: boolean; icon: IconName; label: string; onClick: () => void }) {
@@ -321,7 +359,7 @@ function LeetimLogo({ compact = false, hero = false }: { compact?: boolean; hero
   return <div className={hero ? "leetim-logo hero-logo" : "leetim-logo"} aria-label="Leetim"><span>le</span><i className="brand-bars"><b /><b /><b /></i><span>tim</span></div>;
 }
 
-type IconName = "plus" | "chat" | "history" | "library" | "activity" | "link" | "settings" | "menu" | "close" | "arrow-left" | "arrow-right" | "arrow-up" | "chevron-up" | "chevron-down" | "paperclip" | "sparkles" | "gauge" | "shield" | "user" | "upload" | "sliders" | "logout" | "edit" | "copy" | "share" | "check" | "suggestion-0" | "suggestion-1" | "suggestion-2" | "suggestion-3";
+type IconName = "plus" | "chat" | "history" | "library" | "activity" | "link" | "settings" | "menu" | "close" | "arrow-left" | "arrow-right" | "arrow-up" | "chevron-up" | "chevron-down" | "paperclip" | "sparkles" | "gauge" | "shield" | "user" | "upload" | "download" | "image" | "sliders" | "logout" | "edit" | "copy" | "share" | "check" | "suggestion-0" | "suggestion-1" | "suggestion-2" | "suggestion-3";
 
 function Icon({ name }: { name: IconName }) {
   const common = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
@@ -341,6 +379,7 @@ function Icon({ name }: { name: IconName }) {
     gauge: <><path d="M4.9 19a9 9 0 1 1 14.2 0" /><path d="m12 13 4-4" /><circle cx="12" cy="13" r="1" /></>,
     shield: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></>,
     user: <><circle cx="12" cy="8" r="4" /><path d="M4 22a8 8 0 0 1 16 0" /></>, upload: <><path d="M12 16V4M7 9l5-5 5 5M5 20h14" /></>,
+    download: <><path d="M12 4v12M7 11l5 5 5-5M5 20h14" /></>, image: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9" r="1.5" /><path d="m21 15-5-5L5 20" /></>,
     sliders: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>, logout: <><path d="M10 17l5-5-5-5M15 12H3M21 19V5a2 2 0 0 0-2-2h-5" /></>,
     edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z" /></>,
     copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" /></>,

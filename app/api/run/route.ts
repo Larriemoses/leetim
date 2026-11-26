@@ -8,7 +8,7 @@ import { detectWorkload } from "@/lib/workload";
 
 const requestSchema = z.object({
   request: z.string().min(3).max(50_000),
-  modelChoice: z.enum(["auto", "gemini", "groq-heavy", "groq-light", "openrouter-free"]).default("auto"),
+  modelChoice: z.enum(["auto", "gemini", "gemini-light", "groq-heavy", "groq-light", "openrouter-free"]).default("auto"),
   allowFallback: z.boolean().default(true),
   brandKit: z.string().max(20_000).optional(),
   template: z.string().max(20_000).optional(),

@@ -16,6 +16,7 @@ export async function GET(request: Request) {
     { id: "gemini", label: "Gemini", configured: Boolean(modelEnv.GEMINI_API_KEY), available: true, kind: "model", detail: modelEnv.GEMINI_API_KEY ? modelEnv.GEMINI_STANDARD_MODEL : "API key required" },
     { id: "groq", label: "Groq", configured: Boolean(modelEnv.GROQ_API_KEY), available: true, kind: "model", detail: modelEnv.GROQ_API_KEY ? modelEnv.GROQ_HEAVY_MODEL : "API key required" },
     { id: "openrouter", label: "OpenRouter", configured: Boolean(modelEnv.OPENROUTER_API_KEY), available: true, kind: "model", detail: modelEnv.OPENROUTER_API_KEY ? modelEnv.OPENROUTER_FREE_MODEL : "API key required" },
+    { id: "cloudflare", label: "Cloudflare Images", configured: Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_AI_TOKEN), available: true, kind: "model", detail: process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_AI_TOKEN ? process.env.CLOUDFLARE_IMAGE_MODEL ?? "FLUX.1 Schnell" : "Account ID and API token required" },
     { id: "supabase", label: "Supabase", configured: Boolean(getSupabaseAdmin()), available: true, kind: "data", detail: getSupabaseAdmin() ? "Library and activity sync ready" : "Project URL and secret key required" },
   ];
 

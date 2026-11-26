@@ -104,6 +104,11 @@ button { color:inherit; }
 .message-error { color:var(--danger); }
 .message-meta { display:flex; flex-wrap:wrap; gap:7px; margin-top:12px; }
 .message-meta span { padding:4px 7px; border:1px solid var(--line); border-radius:5px; color:var(--muted); background:var(--raised); font-size:11px; }
+.generated-image { width:min(100%,680px); margin:14px 0 0; overflow:hidden; border:1px solid var(--line); border-radius:13px; background:var(--raised); }
+.generated-image img { width:100%; display:block; aspect-ratio:1/1; object-fit:cover; background:#08080a; }
+.generated-image figcaption { overflow:hidden; padding:9px 11px; color:var(--muted); font-size:10px; line-height:1.4; text-overflow:ellipsis; white-space:nowrap; }
+.generated-image.missing { display:flex; align-items:center; gap:9px; padding:18px; color:var(--muted); font-size:12px; }
+.generated-image.missing svg { flex:0 0 18px; }
 .message-actions { min-height:25px; display:flex; align-items:center; gap:3px; margin-top:8px; opacity:0; transition:opacity .15s ease; }
 .message:hover .message-actions,.message-actions:focus-within { opacity:1; }
 .message-actions button { width:27px; height:27px; display:grid; place-items:center; padding:0; border:0; border-radius:6px; color:var(--muted); background:transparent; cursor:pointer; }
@@ -190,7 +195,7 @@ button { color:inherit; }
 .connections-list article { display:grid; grid-template-columns:42px minmax(0,1fr) auto; align-items:center; gap:14px; padding:16px 18px; border-bottom:1px solid var(--line); animation:messageIn .3s ease-out both; }
 .connections-list article:last-child { border:0; }
 .connection-mark { width:36px; height:36px; display:grid; place-items:center; border:1px solid var(--line); border-radius:9px; color:var(--muted); background:var(--soft); font-weight:700; }
-.connection-mark.gemini { color:var(--blue); }.connection-mark.groq { color:var(--red); }.connection-mark.openrouter { color:var(--green); }
+.connection-mark.gemini,.connection-mark.cloudflare { color:var(--blue); }.connection-mark.groq { color:var(--red); }.connection-mark.openrouter { color:var(--green); }
 .connections-list strong { font-size:14px; }
 .connections-list p { margin:4px 0 0; color:var(--muted); font-size:12px; }
 .connection-state { padding:5px 8px; border:1px solid var(--line); border-radius:6px; color:var(--muted); font-size:11px; }

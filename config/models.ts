@@ -3,7 +3,7 @@ import { z } from "zod";
 export type ProviderName = "gemini" | "groq" | "openrouter";
 export type TierName = "heavy" | "standard" | "light";
 export type WorkloadName = TierName | "technical";
-export type ModelChoiceId = "auto" | "gemini" | "groq-heavy" | "groq-light" | "openrouter-free";
+export type ModelChoiceId = "auto" | "gemini" | "gemini-light" | "groq-heavy" | "groq-light" | "openrouter-free";
 export type ModelTarget = { provider: ProviderName; model: string; dailyLimit?: number };
 
 const envSchema = z.object({
@@ -48,6 +48,7 @@ export const embeddingModel = { provider: "gemini" as const, model: modelEnv.GEM
 
 export const selectableModels: Record<Exclude<ModelChoiceId, "auto">, ModelTarget & { label: string }> = {
   gemini: { provider: "gemini", model: modelEnv.GEMINI_STANDARD_MODEL, label: "Gemini 3.8 Flash" },
+  "gemini-light": { provider: "gemini", model: modelEnv.GEMINI_LIGHT_MODEL, label: "Gemini 3.5 Flash Lite" },
   "groq-heavy": { provider: "groq", model: modelEnv.GROQ_HEAVY_MODEL, label: "Groq GPT-OSS 120B" },
   "groq-light": { provider: "groq", model: modelEnv.GROQ_LIGHT_MODEL, label: "Groq GPT-OSS 20B" },
   "openrouter-free": { provider: "openrouter", model: modelEnv.OPENROUTER_FREE_MODEL, label: "OpenRouter Free" },
