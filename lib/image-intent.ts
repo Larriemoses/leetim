@@ -1,5 +1,5 @@
 const imageAction = /\b(generate|create|draw|design|illustrate|render|make|produce)\b/i;
-const imageObject = /\b(image|picture|photo|illustration|artwork|poster|logo|wallpaper|portrait)\b/i;
+const imageObject = /\b(image|picture|photo|illustration|artwork|poster|flyer|flier|banner|graphic|thumbnail|invitation|greeting card|logo|wallpaper|portrait)\b/i;
 const nonGeneration = /\b(analy[sz]e|describe|explain|caption|identify|read)\b/i;
 
 export function isImageGenerationRequest(input: string) {
