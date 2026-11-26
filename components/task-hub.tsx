@@ -1,7 +1,8 @@
 "use client";
 
 import { ChangeEvent, FormEvent, KeyboardEvent, type ReactNode, useCallback, useEffect, useState } from "react";
-import Image from "next/image";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { starterBrand, starterTemplate, type BrandKit, type ContentTemplate } from "@/lib/library";
 
 type View = "chat" | "library" | "activity" | "connections" | "settings";
@@ -10,6 +11,7 @@ type ModelChoice = "auto" | "gemini" | "groq-heavy" | "groq-light" | "openrouter
 type Profile = { displayName: string; role: string; avatar: string; customInstructions: string; concise: boolean };
 type Result = { content: string; provider: string; model: string; tier: string; workload: Workload; fallbackUsed: boolean; durationMs: number; tokens: number };
 type Message = { id: string; role: "user" | "assistant"; content: string; result?: Result; error?: boolean };
+type Chat = { id: string; title: string; messages: Message[]; modelChoice: ModelChoice; updatedAt: number };
 type Run = { id: number; created_at: string; task: string; tier: string; provider: string; model: string; fallback_used: boolean; duration_ms: number; tokens: number };
 type Usage = { provider: string; model: string; requests: number; tokens: number };
 type Connection = { id: string; label: string; configured: boolean; detail: string; kind: "tool" | "model" | "data"; available: boolean };
@@ -18,6 +20,7 @@ const libraryKey = "ai-task-hub-library-v1";
 const profileKey = "leetim-profile-v1";
 const introKey = "leetim-intro-seen-v1";
 const fallbackKey = "leetim-fallback-v1";
+const chatsKey = "leetim-chats-v1";
 const suggestions = [
   { title: "Think through an idea", prompt: "Help me think through this idea, including tradeoffs and next steps:" },
   { title: "Write something", prompt: "Help me write the following in a clear, natural voice:" },
@@ -31,6 +34,9 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   const [modelChoice, setModelChoice] = useState<ModelChoice>("auto");
   const [chatTitle, setChatTitle] = useState("New conversation");
   const [renamingChat, setRenamingChat] = useState(false);
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [currentChatId, setCurrentChatId] = useState("");
+  const [historyReady, setHistoryReady] = useState(false);
   const [allowFallback, setAllowFallback] = useState(true);
   const [profile, setProfile] = useState<Profile>({ displayName: accountEmail.split("@")[0], role: "", avatar: "", customInstructions: "", concise: false });
   const [showIntro, setShowIntro] = useState(false);
@@ -75,13 +81,32 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
       }
       if (connectionsResponse.ok) setConnections((await connectionsResponse.json()).connections ?? []);
       const savedProfile = window.localStorage.getItem(profileKey);
-      if (savedProfile) setProfile((current) => ({ ...current, ...JSON.parse(savedProfile) }));
+      if (savedProfile) { try { setProfile((current) => ({ ...current, ...JSON.parse(savedProfile) })); } catch { window.localStorage.removeItem(profileKey); } }
       const savedFallback = window.localStorage.getItem(fallbackKey);
       if (savedFallback) setAllowFallback(savedFallback === "true");
       if (!window.localStorage.getItem(introKey)) setShowIntro(true);
+      const savedChats = window.localStorage.getItem(chatsKey);
+      let parsedChats: Chat[] = [];
+      try { parsedChats = savedChats ? JSON.parse(savedChats) : []; } catch { window.localStorage.removeItem(chatsKey); }
+      if (parsedChats.length) {
+        const latest = parsedChats.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+        setChats(parsedChats); setCurrentChatId(latest.id); setChatTitle(latest.title); setMessages(latest.messages); setModelChoice(latest.modelChoice ?? "auto");
+      } else setCurrentChatId(crypto.randomUUID());
+      setHistoryReady(true);
     }
     void loadInitialData();
   }, []);
+
+  useEffect(() => {
+    if (!historyReady || !currentChatId) return;
+    setChats((current) => {
+      const chat: Chat = { id: currentChatId, title: chatTitle || "Untitled chat", messages: messages.slice(-30), modelChoice, updatedAt: Date.now() };
+      let next = [chat, ...current.filter((item) => item.id !== currentChatId)].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 15);
+      try { window.localStorage.setItem(chatsKey, JSON.stringify(next)); }
+      catch { next = next.slice(0, 6).map((item) => ({ ...item, messages: item.messages.slice(-12) })); try { window.localStorage.setItem(chatsKey, JSON.stringify(next)); } catch { /* Keep the current session usable if storage is full. */ } }
+      return next;
+    });
+  }, [chatTitle, currentChatId, historyReady, messages, modelChoice]);
 
   async function saveItem(type: "brand" | "template", value: BrandKit | ContentTemplate) {
     const nextBrands = type === "brand" ? [...brands.filter((item) => item.id !== value.id), value as BrandKit] : brands;
@@ -96,7 +121,11 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   }
 
   function newChat() {
-    setMessages([]); setRequest(""); setChatTitle("New conversation"); setView("chat"); setSidebarOpen(false);
+    setCurrentChatId(crypto.randomUUID()); setMessages([]); setRequest(""); setChatTitle("New conversation"); setModelChoice("auto"); setView("chat"); setSidebarOpen(false);
+  }
+
+  function openChat(chat: Chat) {
+    setCurrentChatId(chat.id); setChatTitle(chat.title); setMessages(chat.messages); setModelChoice(chat.modelChoice ?? "auto"); setView("chat"); setSidebarOpen(false);
   }
 
   function chooseSuggestion(suggestion: (typeof suggestions)[number]) {
@@ -151,7 +180,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
       <div className="sidebar-head"><LeetimLogo /><button className="sidebar-close icon-button" onClick={() => setSidebarOpen(false)} type="button" aria-label="Close sidebar"><Icon name="close" /></button></div>
       <button className="new-chat" onClick={newChat} type="button"><Icon name="plus" /> New chat</button>
       <div className="sidebar-section"><p>Workspace</p><NavButton active={view === "chat"} icon="chat" label="Current chat" onClick={() => { setView("chat"); setSidebarOpen(false); }} /><NavButton active={view === "library"} icon="library" label="Brand library" onClick={() => { setView("library"); setSidebarOpen(false); }} /><NavButton active={view === "activity"} icon="activity" label="Activity" onClick={() => { setView("activity"); setSidebarOpen(false); }} /><NavButton active={view === "connections"} icon="link" label="Connections" onClick={() => { setView("connections"); setSidebarOpen(false); }} /></div>
-      <div className="sidebar-section recent"><p>AI routing</p><div className="routing-summary"><strong>{modelChoice === "auto" ? "Automatic model" : "Manual model"}</strong><span>Effort detected per message</span><small>{allowFallback ? "Fallback enabled" : "Exact model only"}</small></div></div>
+      <div className="sidebar-section recent"><p>Recent chats</p><div className="chat-history">{chats.length ? chats.slice(0, 10).map((chat) => <button className={chat.id === currentChatId ? "history-item active" : "history-item"} key={chat.id} onClick={() => openChat(chat)} title={chat.title} type="button"><Icon name="history" /><span>{chat.title}</span></button>) : <small>Your conversations will appear here.</small>}</div></div>
       <div className="sidebar-foot"><div className="approval-row"><span className="status-dot" /><div><strong>Approval mode</strong><small>Nothing sends without you</small></div></div><button className={view === "settings" ? "profile-button active" : "profile-button"} onClick={() => { setView("settings"); setSidebarOpen(false); }} type="button"><Avatar profile={profile} /><span><strong>{profile.displayName || "Your profile"}</strong><small>{accountEmail}</small></span><Icon name="settings" /></button></div>
     </aside>
 
@@ -203,46 +232,8 @@ function ChatMessage({ message, profile }: { message: Message; profile: Profile 
 }
 
 function FormattedContent({ content }: { content: string }) {
-  const lines = content.replace(/\\n/g, "\n").replace(/\\([*_#`])/g, "$1").split("\n");
-  const blocks: ReactNode[] = [];
-  let index = 0;
-  while (index < lines.length) {
-    const line = lines[index].trimEnd();
-    if (!line.trim()) { index += 1; continue; }
-    if (line.trim().startsWith("```")) {
-      const language = line.trim().slice(3);
-      const code: string[] = [];
-      index += 1;
-      while (index < lines.length && !lines[index].trim().startsWith("```")) { code.push(lines[index]); index += 1; }
-      blocks.push(<pre className="code-block" key={`code-${index}`}><span>{language || "code"}</span><code>{code.join("\n")}</code></pre>);
-      index += 1; continue;
-    }
-    const heading = line.match(/^(#{1,3})\s+(.+)$/);
-    if (heading) { blocks.push(<h3 key={`heading-${index}`}>{formatInline(heading[2])}</h3>); index += 1; continue; }
-    if (/^[-*]\s+/.test(line)) {
-      const items: string[] = [];
-      while (index < lines.length && /^[-*]\s+/.test(lines[index].trim())) { items.push(lines[index].trim().replace(/^[-*]\s+/, "")); index += 1; }
-      blocks.push(<ul key={`list-${index}`}>{items.map((item, itemIndex) => <li key={itemIndex}>{formatInline(item)}</li>)}</ul>); continue;
-    }
-    if (/^\d+\.\s+/.test(line)) {
-      const items: string[] = [];
-      while (index < lines.length && /^\d+\.\s+/.test(lines[index].trim())) { items.push(lines[index].trim().replace(/^\d+\.\s+/, "")); index += 1; }
-      blocks.push(<ol key={`ordered-${index}`}>{items.map((item, itemIndex) => <li key={itemIndex}>{formatInline(item)}</li>)}</ol>); continue;
-    }
-    const paragraph = [line.trim()];
-    index += 1;
-    while (index < lines.length && lines[index].trim() && !/^(#{1,3})\s+|^[-*]\s+|^\d+\.\s+|^```/.test(lines[index].trim())) { paragraph.push(lines[index].trim()); index += 1; }
-    blocks.push(<p key={`paragraph-${index}`}>{formatInline(paragraph.join(" "))}</p>);
-  }
-  return <div className="formatted-content">{blocks}</div>;
-}
-
-function formatInline(text: string) {
-  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean).map((part, index) => {
-    if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
-    if (part.startsWith("`") && part.endsWith("`")) return <code key={index}>{part.slice(1, -1)}</code>;
-    return part;
-  });
+  const markdown = content.replace(/\\n/g, "\n").replace(/<br\s*\/?\s*>/gi, "\n").replace(/\\([*_#`])/g, "$1").replace(/\|\s+\|/g, "|\n|");
+  return <div className="formatted-content"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} rel="noreferrer" target="_blank">{children}</a> }}>{markdown}</ReactMarkdown></div>;
 }
 
 function MessageActions({ content, id }: { content: string; id: string }) {
@@ -265,8 +256,7 @@ function NavButton({ active, icon, label, onClick }: { active: boolean; icon: Ic
 }
 
 function Avatar({ profile, large = false }: { profile: Profile; large?: boolean }) {
-  const initials = (profile.displayName || "U").split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
-  return <span className={large ? "profile-avatar large" : "profile-avatar"}>{profile.avatar ? <Image alt="Profile" height={large ? 72 : 30} src={profile.avatar} unoptimized width={large ? 72 : 30} /> : initials}</span>;
+  return <span aria-label="Profile picture" className={large ? "profile-avatar large" : "profile-avatar"} style={profile.avatar ? { backgroundImage: `url(${profile.avatar})` } : undefined}>{!profile.avatar && <Icon name="user" />}</span>;
 }
 
 function IntroOverlay({ name, onFinish }: { name: string; onFinish: () => void }) {
@@ -276,17 +266,33 @@ function IntroOverlay({ name, onFinish }: { name: string; onFinish: () => void }
 function SettingsView({ accountEmail, allowFallback, onFallbackChange, onSave, onSignOut, profile }: { accountEmail: string; allowFallback: boolean; onFallbackChange: (value: boolean) => void; onSave: (profile: Profile) => void; onSignOut: () => Promise<void>; profile: Profile }) {
   const [draft, setDraft] = useState(profile);
   const [saved, setSaved] = useState(false);
+  const [avatarError, setAvatarError] = useState("");
   function selectAvatar(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    if (!file || file.size > 1_500_000) return;
+    if (!file) return;
+    if (file.size > 5_000_000) { setAvatarError("Choose an image smaller than 5 MB."); return; }
+    setAvatarError("");
     const reader = new FileReader();
-    reader.onload = () => setDraft((current) => ({ ...current, avatar: String(reader.result) }));
+    reader.onload = () => {
+      const source = String(reader.result);
+      const image = new window.Image();
+      image.onload = () => {
+        const size = Math.min(image.width, image.height);
+        const canvas = document.createElement("canvas"); canvas.width = 384; canvas.height = 384;
+        const context = canvas.getContext("2d");
+        if (!context) { setAvatarError("Unable to process this image."); return; }
+        context.drawImage(image, (image.width - size) / 2, (image.height - size) / 2, size, size, 0, 0, 384, 384);
+        setDraft((current) => ({ ...current, avatar: canvas.toDataURL("image/jpeg", .84) }));
+      };
+      image.onerror = () => setAvatarError("That image could not be opened.");
+      image.src = source;
+    };
     reader.readAsDataURL(file);
   }
   function submitSettings(event: FormEvent) {
     event.preventDefault(); onSave(draft); setSaved(true); window.setTimeout(() => setSaved(false), 1800);
   }
-  return <div className="secondary-view settings-view"><div className="view-intro"><div><h1>Settings</h1><p>Personalise how Leetim looks, responds, and routes your requests.</p></div></div><form className="settings-layout" onSubmit={submitSettings}><section className="settings-card"><div className="settings-heading"><Icon name="user" /><div><h2>Profile</h2><p>Shown only inside your workspace.</p></div></div><div className="avatar-editor"><Avatar large profile={draft} /><div><label className="upload-button"><Icon name="upload" /> Choose picture<input accept="image/png,image/jpeg,image/webp" onChange={selectAvatar} type="file" /></label>{draft.avatar && <button className="quiet-button" onClick={() => setDraft((current) => ({ ...current, avatar: "" }))} type="button">Remove</button>}<small>PNG, JPG or WebP up to 1.5 MB.</small></div></div><div className="settings-grid"><label>Display name<input value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} /></label><label>Role or focus<input placeholder="e.g. Creative strategist" value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value })} /></label><label className="full">Account email<input disabled value={accountEmail} /></label></div></section><section className="settings-card"><div className="settings-heading"><Icon name="sliders" /><div><h2>Response preferences</h2><p>These preferences accompany every request.</p></div></div><label>Custom instructions<textarea placeholder="Example: Use plain English and practical examples." rows={5} value={draft.customInstructions} onChange={(event) => setDraft({ ...draft, customInstructions: event.target.value })} /></label><label className="setting-toggle"><span><strong>Prefer concise replies</strong><small>Leetim can still expand when the task needs it.</small></span><input checked={draft.concise} onChange={(event) => setDraft({ ...draft, concise: event.target.checked })} type="checkbox" /></label><label className="setting-toggle"><span><strong>Automatic fallback</strong><small>Try another model if your selection is unavailable.</small></span><input checked={allowFallback} onChange={(event) => onFallbackChange(event.target.checked)} type="checkbox" /></label></section><div className="settings-actions"><button className="primary-button" type="submit">{saved ? "Saved" : "Save changes"}</button><button className="quiet-button danger" onClick={() => void onSignOut()} type="button"><Icon name="logout" /> Sign out</button></div></form></div>;
+  return <div className="secondary-view settings-view"><div className="view-intro"><div><h1>Settings</h1><p>Personalise how Leetim looks, responds, and routes your requests.</p></div></div><form className="settings-layout" onSubmit={submitSettings}><section className="settings-card"><div className="settings-heading"><Icon name="user" /><div><h2>Profile</h2><p>Shown only inside your workspace.</p></div></div><div className="avatar-editor"><Avatar large profile={draft} /><div><label className="upload-button"><Icon name="upload" /> Choose picture<input accept="image/png,image/jpeg,image/webp" onChange={selectAvatar} type="file" /></label>{draft.avatar && <button className="quiet-button" onClick={() => setDraft((current) => ({ ...current, avatar: "" }))} type="button">Remove</button>}<small>PNG, JPG or WebP up to 5 MB. Images are cropped automatically.</small>{avatarError && <small className="field-error">{avatarError}</small>}</div></div><div className="settings-grid"><label>Display name<input value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} /></label><label>Role or focus<input placeholder="e.g. Creative strategist" value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value })} /></label><label className="full">Account email<input disabled value={accountEmail} /></label></div></section><section className="settings-card"><div className="settings-heading"><Icon name="sliders" /><div><h2>Response preferences</h2><p>These preferences accompany every request.</p></div></div><label>Custom instructions<textarea placeholder="Example: Use plain English and practical examples." rows={5} value={draft.customInstructions} onChange={(event) => setDraft({ ...draft, customInstructions: event.target.value })} /></label><label className="setting-toggle"><span><strong>Prefer concise replies</strong><small>Leetim can still expand when the task needs it.</small></span><input checked={draft.concise} onChange={(event) => setDraft({ ...draft, concise: event.target.checked })} type="checkbox" /></label><label className="setting-toggle"><span><strong>Automatic fallback</strong><small>Try another model if your selection is unavailable.</small></span><input checked={allowFallback} onChange={(event) => onFallbackChange(event.target.checked)} type="checkbox" /></label></section><div className="settings-actions"><button className="primary-button" type="submit">{saved ? "Saved" : "Save changes"}</button><button className="quiet-button danger" onClick={() => void onSignOut()} type="button"><Icon name="logout" /> Sign out</button></div></form></div>;
 }
 
 function LeetimLogo({ compact = false, hero = false }: { compact?: boolean; hero?: boolean }) {
@@ -294,13 +300,14 @@ function LeetimLogo({ compact = false, hero = false }: { compact?: boolean; hero
   return <div className={hero ? "leetim-logo hero-logo" : "leetim-logo"} aria-label="Leetim"><span>le</span><i className="brand-bars"><b /><b /><b /></i><span>tim</span></div>;
 }
 
-type IconName = "plus" | "chat" | "library" | "activity" | "link" | "settings" | "menu" | "close" | "arrow-left" | "arrow-right" | "arrow-up" | "paperclip" | "sparkles" | "gauge" | "shield" | "user" | "upload" | "sliders" | "logout" | "edit" | "copy" | "share" | "check" | "suggestion-0" | "suggestion-1" | "suggestion-2" | "suggestion-3";
+type IconName = "plus" | "chat" | "history" | "library" | "activity" | "link" | "settings" | "menu" | "close" | "arrow-left" | "arrow-right" | "arrow-up" | "paperclip" | "sparkles" | "gauge" | "shield" | "user" | "upload" | "sliders" | "logout" | "edit" | "copy" | "share" | "check" | "suggestion-0" | "suggestion-1" | "suggestion-2" | "suggestion-3";
 
 function Icon({ name }: { name: IconName }) {
   const common = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   const paths: Record<IconName, ReactNode> = {
     plus: <><path d="M12 5v14M5 12h14" /></>,
     chat: <><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" /></>,
+    history: <><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></>,
     library: <><path d="M4 4h6v16H4zM14 4h6v16h-6z" /><path d="M7 8h0M17 8h0" /></>,
     activity: <><path d="M4 19V9M10 19V5M16 19v-7M22 19V3" /></>,
     link: <><path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1" /><path d="M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 20l1.1-1.1" /></>,
