@@ -5,6 +5,7 @@ import { validateFlyerOutput } from "@/lib/output-validation";
 import { starterBrand, starterTemplate } from "@/lib/library";
 import { detectWorkload } from "@/lib/workload";
 import { buildPrompt } from "@/lib/prompts";
+import { needsWebResearch } from "@/lib/research";
 
 describe("model router", () => {
   beforeEach(() => clearRestingModels());
@@ -101,5 +102,15 @@ describe("conversation prompts", () => {
     const prompt = buildPrompt({ request: "Continue the message", workload: "light", history: [{ role: "user", content: "Write a welcome note" }, { role: "assistant", content: "Welcome to our community" }] });
     expect(prompt.user).toContain("Welcome to our community");
     expect(prompt.user).toContain("LATEST USER MESSAGE\nContinue the message");
+  });
+});
+
+describe("web research detection", () => {
+  it("researches current and explicitly sourced questions", () => {
+    expect(needsWebResearch("What is the latest OpenAI image API pricing?")).toBe(true);
+    expect(needsWebResearch("Check https://example.com and tell me how true this is")).toBe(true);
+  });
+  it("does not browse for ordinary writing work", () => {
+    expect(needsWebResearch("Write a warm thank-you note to my manager")).toBe(false);
   });
 });

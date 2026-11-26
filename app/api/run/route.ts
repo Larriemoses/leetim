@@ -5,6 +5,7 @@ import { routeCompletion } from "@/lib/router";
 import { requireApiUser } from "@/lib/auth";
 import { workloadTier, type ModelChoiceId, type WorkloadName } from "@/config/models";
 import { detectWorkload } from "@/lib/workload";
+import { formatResearchContext, needsWebResearch, researchWeb } from "@/lib/research";
 
 const requestSchema = z.object({
   request: z.string().min(3).max(50_000),
@@ -14,6 +15,7 @@ const requestSchema = z.object({
   template: z.string().max(20_000).optional(),
   customInstructions: z.string().max(5_000).optional(),
   concise: z.boolean().default(false),
+  webResearch: z.boolean().default(true),
   history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(20_000) })).max(20).default([]),
 });
 
@@ -25,7 +27,13 @@ export async function POST(request: Request) {
     const workload = detectWorkload(body.request) as WorkloadName;
     const exactModel = body.modelChoice !== "auto";
     const temperature = workload === "technical" ? 0.2 : workload === "heavy" ? 0.4 : workload === "light" ? 0.3 : 0.5;
-    const prompt = buildPrompt({ ...body, workload });
+    const shouldResearch = body.webResearch && needsWebResearch(body.request);
+    let research = null;
+    if (shouldResearch) {
+      try { research = await researchWeb(body.request); }
+      catch { /* A research outage must not prevent an otherwise useful answer. */ }
+    }
+    const prompt = buildPrompt({ ...body, workload, researchContext: research ? formatResearchContext(research) : undefined });
     const result = await routeCompletion({
       ...prompt,
       task: "general_chat",
@@ -35,7 +43,10 @@ export async function POST(request: Request) {
       allowFallback: exactModel ? false : body.allowFallback,
       temperature,
     });
-    return NextResponse.json(result);
+    return NextResponse.json({
+      ...result,
+      research: research ? { used: true, provider: research.provider, model: research.model, sources: research.sources } : { used: false, attempted: shouldResearch },
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to complete the request";
     return NextResponse.json({ error: message }, { status: error instanceof z.ZodError ? 400 : 503 });

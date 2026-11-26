@@ -104,6 +104,12 @@ button { color:inherit; }
 .message-error { color:var(--danger); }
 .message-meta { display:flex; flex-wrap:wrap; gap:7px; margin-top:12px; }
 .message-meta span { padding:4px 7px; border:1px solid var(--line); border-radius:5px; color:var(--muted); background:var(--raised); font-size:11px; }
+.message-meta .research-badge { display:inline-flex; align-items:center; gap:5px; border-color:rgba(21,199,131,.2); color:var(--green); background:rgba(21,199,131,.06); }
+.research-badge svg { width:12px; height:12px; }
+.research-sources { margin-top:9px; color:var(--muted); font-size:11px; }
+.research-sources summary { width:max-content; cursor:pointer; }
+.research-sources ol { display:grid; gap:5px; margin:8px 0 0; padding-left:20px; }
+.research-sources a { color:var(--blue); text-decoration:none; }
 .generated-image { width:min(100%,680px); margin:14px 0 0; overflow:hidden; border:1px solid var(--line); border-radius:13px; background:var(--raised); }
 .generated-image img { width:100%; height:auto; display:block; object-fit:contain; background:#08080a; }
 .generated-image figcaption { overflow:hidden; padding:9px 11px; color:var(--muted); font-size:10px; line-height:1.4; text-overflow:ellipsis; white-space:nowrap; }
