@@ -1,11 +1,13 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useCallback, useEffect, useState } from "react";
+import { ChangeEvent, FormEvent, KeyboardEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import { starterBrand, starterTemplate, type BrandKit, type ContentTemplate } from "@/lib/library";
 
-type View = "chat" | "library" | "activity" | "connections";
+type View = "chat" | "library" | "activity" | "connections" | "settings";
 type Workload = "light" | "standard" | "heavy" | "technical";
 type ModelChoice = "auto" | "gemini" | "groq-heavy" | "groq-light" | "openrouter-free";
+type Profile = { displayName: string; role: string; avatar: string; customInstructions: string; concise: boolean };
 type Result = { content: string; provider: string; model: string; tier: string; workload: Workload; fallbackUsed: boolean; durationMs: number; tokens: number };
 type Message = { id: string; role: "user" | "assistant"; content: string; result?: Result; error?: boolean };
 type Run = { id: number; created_at: string; task: string; tier: string; provider: string; model: string; fallback_used: boolean; duration_ms: number; tokens: number };
@@ -13,6 +15,9 @@ type Usage = { provider: string; model: string; requests: number; tokens: number
 type Connection = { id: string; label: string; configured: boolean; detail: string; kind: "tool" | "model" | "data"; available: boolean };
 
 const libraryKey = "ai-task-hub-library-v1";
+const profileKey = "leetim-profile-v1";
+const introKey = "leetim-intro-seen-v1";
+const fallbackKey = "leetim-fallback-v1";
 const suggestions = [
   { title: "Think through an idea", prompt: "Help me think through this idea, including tradeoffs and next steps:" },
   { title: "Write something", prompt: "Help me write the following in a clear, natural voice:" },
@@ -23,9 +28,10 @@ const suggestions = [
 export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onSignOut: () => Promise<void> }) {
   const [view, setView] = useState<View>("chat");
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [workload, setWorkload] = useState<Workload>("standard");
   const [modelChoice, setModelChoice] = useState<ModelChoice>("auto");
   const [allowFallback, setAllowFallback] = useState(true);
+  const [profile, setProfile] = useState<Profile>({ displayName: accountEmail.split("@")[0], role: "", avatar: "", customInstructions: "", concise: false });
+  const [showIntro, setShowIntro] = useState(false);
   const [request, setRequest] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [brands, setBrands] = useState<BrandKit[]>([starterBrand]);
@@ -66,6 +72,11 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
         setRuns(dashboardData.runs ?? []); setUsage(dashboardData.usage ?? []);
       }
       if (connectionsResponse.ok) setConnections((await connectionsResponse.json()).connections ?? []);
+      const savedProfile = window.localStorage.getItem(profileKey);
+      if (savedProfile) setProfile((current) => ({ ...current, ...JSON.parse(savedProfile) }));
+      const savedFallback = window.localStorage.getItem(fallbackKey);
+      if (savedFallback) setAllowFallback(savedFallback === "true");
+      if (!window.localStorage.getItem(introKey)) setShowIntro(true);
     }
     void loadInitialData();
   }, []);
@@ -100,7 +111,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     try {
       const response = await fetch("/api/run", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request: prompt, workload, modelChoice, allowFallback, brandKit: selectedBrand ? JSON.stringify(selectedBrand) : undefined }),
+        body: JSON.stringify({ request: prompt, modelChoice, allowFallback, brandKit: selectedBrand ? JSON.stringify(selectedBrand) : undefined, customInstructions: profile.customInstructions || undefined, concise: profile.concise }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Task failed");
@@ -115,37 +126,52 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void submit(); }
   }
 
+  function finishIntro() {
+    window.localStorage.setItem(introKey, "true");
+    setShowIntro(false);
+  }
+
+  function saveProfile(nextProfile: Profile) {
+    setProfile(nextProfile);
+    window.localStorage.setItem(profileKey, JSON.stringify(nextProfile));
+  }
+
+  function saveFallback(value: boolean) {
+    setAllowFallback(value);
+    window.localStorage.setItem(fallbackKey, String(value));
+  }
+
   return <div className="app-shell">
+    {showIntro && <IntroOverlay name={profile.displayName} onFinish={finishIntro} />}
     {sidebarOpen && <button className="scrim" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)} type="button" />}
     <aside className={sidebarOpen ? "sidebar open" : "sidebar"}>
-      <div className="sidebar-head"><LeetimLogo /><button className="sidebar-close" onClick={() => setSidebarOpen(false)} type="button" aria-label="Close sidebar">×</button></div>
-      <button className="new-chat" onClick={newChat} type="button"><span>＋</span> New chat</button>
-      <div className="sidebar-section"><p>Workspace</p><button className={view === "chat" ? "side-link active" : "side-link"} onClick={() => { setView("chat"); setSidebarOpen(false); }} type="button"><span className="side-icon">◯</span>Current chat</button><button className={view === "library" ? "side-link active" : "side-link"} onClick={() => { setView("library"); setSidebarOpen(false); }} type="button"><span className="side-icon">◇</span>Brand library</button><button className={view === "activity" ? "side-link active" : "side-link"} onClick={() => { setView("activity"); setSidebarOpen(false); }} type="button"><span className="side-icon">▥</span>Activity</button><button className={view === "connections" ? "side-link active" : "side-link"} onClick={() => { setView("connections"); setSidebarOpen(false); }} type="button"><span className="side-icon">⌁</span>Connections</button></div>
-      <div className="sidebar-section recent"><p>Routing</p><div className="routing-summary"><strong>{modelChoice === "auto" ? "Automatic model" : "Manual model"}</strong><span>{workload} workload</span><small>{allowFallback ? "Fallback enabled" : "Exact model only"}</small></div></div>
-      <div className="sidebar-foot"><div><span className="status-dot" /><strong>Approval mode</strong></div><small>Nothing sends without you</small><div className="account-row"><span title={accountEmail}>{accountEmail}</span><button onClick={() => void onSignOut()} type="button">Sign out</button></div></div>
+      <div className="sidebar-head"><LeetimLogo /><button className="sidebar-close icon-button" onClick={() => setSidebarOpen(false)} type="button" aria-label="Close sidebar"><Icon name="close" /></button></div>
+      <button className="new-chat" onClick={newChat} type="button"><Icon name="plus" /> New chat</button>
+      <div className="sidebar-section"><p>Workspace</p><NavButton active={view === "chat"} icon="chat" label="Current chat" onClick={() => { setView("chat"); setSidebarOpen(false); }} /><NavButton active={view === "library"} icon="library" label="Brand library" onClick={() => { setView("library"); setSidebarOpen(false); }} /><NavButton active={view === "activity"} icon="activity" label="Activity" onClick={() => { setView("activity"); setSidebarOpen(false); }} /><NavButton active={view === "connections"} icon="link" label="Connections" onClick={() => { setView("connections"); setSidebarOpen(false); }} /></div>
+      <div className="sidebar-section recent"><p>AI routing</p><div className="routing-summary"><strong>{modelChoice === "auto" ? "Automatic model" : "Manual model"}</strong><span>Effort detected per message</span><small>{allowFallback ? "Fallback enabled" : "Exact model only"}</small></div></div>
+      <div className="sidebar-foot"><div className="approval-row"><span className="status-dot" /><div><strong>Approval mode</strong><small>Nothing sends without you</small></div></div><button className={view === "settings" ? "profile-button active" : "profile-button"} onClick={() => { setView("settings"); setSidebarOpen(false); }} type="button"><Avatar profile={profile} /><span><strong>{profile.displayName || "Your profile"}</strong><small>{accountEmail}</small></span><Icon name="settings" /></button></div>
     </aside>
 
     <section className="main-pane">
       <header className="chat-header">
-        <button className="menu-button" onClick={() => setSidebarOpen(true)} type="button" aria-label="Open sidebar">☰</button>
-        <div className="header-title"><strong>{view === "chat" ? "New conversation" : view === "library" ? "Brand library" : view === "activity" ? "Activity" : "Connections"}</strong>{view === "chat" && <span>{modelChoice === "auto" ? "auto routing" : "manual model"}</span>}</div>
-        {view === "chat" ? <div className="header-route"><span>{modelChoice === "auto" ? "Auto model" : modelChoice.replace("-", " ")}</span><span>{workload}</span></div> : <button className="text-button" onClick={() => setView("chat")} type="button">Back to chat</button>}
+        <button className="menu-button icon-button" onClick={() => setSidebarOpen(true)} type="button" aria-label="Open sidebar"><Icon name="menu" /></button>
+        <div className="header-title"><strong>{view === "chat" ? "New conversation" : view === "library" ? "Brand library" : view === "activity" ? "Activity" : view === "connections" ? "Connections" : "Settings"}</strong>{view === "chat" && <span>Effort is selected automatically</span>}</div>
+        {view !== "chat" && <button className="text-button" onClick={() => setView("chat")} type="button"><Icon name="arrow-left" /> Back to chat</button>}
       </header>
 
       {view === "chat" && <div className="chat-view">
         <div className="conversation" aria-live="polite">
-          {messages.length === 0 ? <Welcome onChoose={chooseSuggestion} /> : messages.map((message) => <ChatMessage key={message.id} message={message} />)}
+          {messages.length === 0 ? <Welcome name={profile.displayName} onChoose={chooseSuggestion} /> : messages.map((message) => <ChatMessage key={message.id} message={message} profile={profile} />)}
           {loading && <div className="message assistant"><div className="avatar">AI</div><div className="message-body"><div className="thinking"><i /><i /><i /></div></div></div>}
         </div>
         <div className="composer-dock">
           <form className="chat-composer" onSubmit={submit}>
             <textarea aria-label="Message" placeholder="Message Leetim…" value={request} onChange={(event) => setRequest(event.target.value)} onKeyDown={handleComposerKey} rows={2} />
             <div className="composer-toolbar">
-              <details className="context-menu"><summary>＋ Context</summary><div className="context-popover"><label>Brand<select value={brandId} onChange={(event) => setBrandId(event.target.value)}><option value="">No brand kit</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label><small>{selectedBrand ? `${selectedBrand.name} will be sent with this message.` : "No saved context selected."}</small></div></details>
-              <label className="route-control"><span>Model</span><select aria-label="Choose AI model" value={modelChoice} onChange={(event) => setModelChoice(event.target.value as ModelChoice)}><option value="auto">Auto</option><option value="gemini">Gemini 3.8</option><option value="groq-heavy">Groq 120B</option><option value="groq-light">Groq 20B</option><option value="openrouter-free">OpenRouter</option></select></label>
-              <label className="route-control"><span>Effort</span><select aria-label="Choose workload level" value={workload} onChange={(event) => setWorkload(event.target.value as Workload)}><option value="light">Light</option><option value="standard">Standard</option><option value="heavy">Heavy</option><option value="technical">Technical</option></select></label>
-              <label className="fallback-toggle"><input checked={allowFallback} onChange={(event) => setAllowFallback(event.target.checked)} type="checkbox" />Fallback</label>
-              <button className="send-button" disabled={loading || request.trim().length < 3} type="submit" aria-label="Send message">↑</button>
+              <details className="context-menu"><summary><Icon name="paperclip" /> Context</summary><div className="context-popover"><label>Brand<select value={brandId} onChange={(event) => setBrandId(event.target.value)}><option value="">No brand kit</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label><small>{selectedBrand ? `${selectedBrand.name} will be sent with this message.` : "No saved context selected."}</small></div></details>
+              <label className="route-control model-picker"><Icon name="sparkles" /><span>Model</span><select aria-label="Choose AI model" value={modelChoice} onChange={(event) => setModelChoice(event.target.value as ModelChoice)}><option value="auto">Auto</option><option value="gemini">Gemini 3.8</option><option value="groq-heavy">Groq 120B</option><option value="groq-light">Groq 20B</option><option value="openrouter-free">OpenRouter</option></select></label>
+              <span className="auto-effort"><Icon name="gauge" /> Auto effort</span>
+              <button className="send-button" disabled={loading || request.trim().length < 3} type="submit" aria-label="Send message"><Icon name="arrow-up" /></button>
             </div>
           </form>
           <p className="composer-note">Leetim can make mistakes. Review every draft before using it.</p>
@@ -155,24 +181,82 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
       {view === "library" && <LibraryView brands={brands} templates={templates} storageMode={storageMode} onSave={saveItem} />}
       {view === "activity" && <ActivityView runs={runs} usage={usage} connected={storageMode === "supabase"} />}
       {view === "connections" && <ConnectionsView connections={connections} />}
+      {view === "settings" && <SettingsView accountEmail={accountEmail} allowFallback={allowFallback} onFallbackChange={saveFallback} onSave={saveProfile} onSignOut={onSignOut} profile={profile} />}
     </section>
   </div>;
 }
 
-function Welcome({ onChoose }: { onChoose: (suggestion: (typeof suggestions)[number]) => void }) {
-  return <div className="welcome"><LeetimLogo hero /><h1>What are we working on?</h1><p>Ask anything. Leetim will quietly route the work to the right model.</p><div className="suggestions">{suggestions.map((item) => <button key={item.title} onClick={() => onChoose(item)} type="button"><strong>{item.title}</strong><span>{item.prompt}</span></button>)}</div></div>;
+function Welcome({ name, onChoose }: { name: string; onChoose: (suggestion: (typeof suggestions)[number]) => void }) {
+  return <div className="welcome"><LeetimLogo hero /><h1>{name ? `Good to see you, ${name}.` : "What are we working on?"}</h1><p>Ask anything. Leetim detects the effort needed and routes it to the right model.</p><div className="suggestions">{suggestions.map((item, index) => <button key={item.title} onClick={() => onChoose(item)} type="button"><Icon name={("suggestion-" + index) as IconName} /><span><strong>{item.title}</strong><small>{item.prompt}</small></span><Icon name="arrow-right" /></button>)}</div></div>;
 }
 
-function ChatMessage({ message }: { message: Message }) {
+function ChatMessage({ message, profile }: { message: Message; profile: Profile }) {
   return <div className={`message ${message.role}`}>
     {message.role === "assistant" && <LeetimLogo compact />}
     <div className={message.error ? "message-body message-error" : "message-body"}><pre>{message.content}</pre>{message.result && <div className="message-meta"><span>{message.result.provider} · {message.result.model}</span><span>{message.result.workload} workload</span>{message.result.fallbackUsed && <span>Fallback used</span>}</div>}</div>
+    {message.role === "user" && <Avatar profile={profile} />}
   </div>;
+}
+
+function NavButton({ active, icon, label, onClick }: { active: boolean; icon: IconName; label: string; onClick: () => void }) {
+  return <button className={active ? "side-link active" : "side-link"} onClick={onClick} type="button"><Icon name={icon} />{label}</button>;
+}
+
+function Avatar({ profile, large = false }: { profile: Profile; large?: boolean }) {
+  const initials = (profile.displayName || "U").split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
+  return <span className={large ? "profile-avatar large" : "profile-avatar"}>{profile.avatar ? <Image alt="Profile" height={large ? 72 : 30} src={profile.avatar} unoptimized width={large ? 72 : 30} /> : initials}</span>;
+}
+
+function IntroOverlay({ name, onFinish }: { name: string; onFinish: () => void }) {
+  return <div className="modal-backdrop"><section className="intro-card" role="dialog" aria-modal="true" aria-labelledby="intro-title"><LeetimLogo /><span className="intro-kicker">Your private AI workspace</span><h1 id="intro-title">Welcome{name ? `, ${name}` : ""}.</h1><p>Leetim keeps the interface simple while choosing the right level of intelligence behind the scenes.</p><div className="intro-points"><div><Icon name="sparkles" /><span><strong>Ask anything</strong><small>No task modes or rigid categories.</small></span></div><div><Icon name="gauge" /><span><strong>Automatic effort</strong><small>Light, deep, or technical routing per message.</small></span></div><div><Icon name="shield" /><span><strong>You stay in control</strong><small>External actions always require approval.</small></span></div></div><button className="primary-button intro-start" onClick={onFinish} type="button">Start using Leetim <Icon name="arrow-right" /></button></section></div>;
+}
+
+function SettingsView({ accountEmail, allowFallback, onFallbackChange, onSave, onSignOut, profile }: { accountEmail: string; allowFallback: boolean; onFallbackChange: (value: boolean) => void; onSave: (profile: Profile) => void; onSignOut: () => Promise<void>; profile: Profile }) {
+  const [draft, setDraft] = useState(profile);
+  const [saved, setSaved] = useState(false);
+  function selectAvatar(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file || file.size > 1_500_000) return;
+    const reader = new FileReader();
+    reader.onload = () => setDraft((current) => ({ ...current, avatar: String(reader.result) }));
+    reader.readAsDataURL(file);
+  }
+  function submitSettings(event: FormEvent) {
+    event.preventDefault(); onSave(draft); setSaved(true); window.setTimeout(() => setSaved(false), 1800);
+  }
+  return <div className="secondary-view settings-view"><div className="view-intro"><div><h1>Settings</h1><p>Personalise how Leetim looks, responds, and routes your requests.</p></div></div><form className="settings-layout" onSubmit={submitSettings}><section className="settings-card"><div className="settings-heading"><Icon name="user" /><div><h2>Profile</h2><p>Shown only inside your workspace.</p></div></div><div className="avatar-editor"><Avatar large profile={draft} /><div><label className="upload-button"><Icon name="upload" /> Choose picture<input accept="image/png,image/jpeg,image/webp" onChange={selectAvatar} type="file" /></label>{draft.avatar && <button className="quiet-button" onClick={() => setDraft((current) => ({ ...current, avatar: "" }))} type="button">Remove</button>}<small>PNG, JPG or WebP up to 1.5 MB.</small></div></div><div className="settings-grid"><label>Display name<input value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} /></label><label>Role or focus<input placeholder="e.g. Creative strategist" value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value })} /></label><label className="full">Account email<input disabled value={accountEmail} /></label></div></section><section className="settings-card"><div className="settings-heading"><Icon name="sliders" /><div><h2>Response preferences</h2><p>These preferences accompany every request.</p></div></div><label>Custom instructions<textarea placeholder="Example: Use plain English and practical examples." rows={5} value={draft.customInstructions} onChange={(event) => setDraft({ ...draft, customInstructions: event.target.value })} /></label><label className="setting-toggle"><span><strong>Prefer concise replies</strong><small>Leetim can still expand when the task needs it.</small></span><input checked={draft.concise} onChange={(event) => setDraft({ ...draft, concise: event.target.checked })} type="checkbox" /></label><label className="setting-toggle"><span><strong>Automatic fallback</strong><small>Try another model if your selection is unavailable.</small></span><input checked={allowFallback} onChange={(event) => onFallbackChange(event.target.checked)} type="checkbox" /></label></section><div className="settings-actions"><button className="primary-button" type="submit">{saved ? "Saved" : "Save changes"}</button><button className="quiet-button danger" onClick={() => void onSignOut()} type="button"><Icon name="logout" /> Sign out</button></div></form></div>;
 }
 
 function LeetimLogo({ compact = false, hero = false }: { compact?: boolean; hero?: boolean }) {
   if (compact) return <div className="leetim-icon" aria-label="Leetim"><span>e</span><i className="brand-bars"><b /><b /><b /></i></div>;
   return <div className={hero ? "leetim-logo hero-logo" : "leetim-logo"} aria-label="Leetim"><span>le</span><i className="brand-bars"><b /><b /><b /></i><span>tim</span></div>;
+}
+
+type IconName = "plus" | "chat" | "library" | "activity" | "link" | "settings" | "menu" | "close" | "arrow-left" | "arrow-right" | "arrow-up" | "paperclip" | "sparkles" | "gauge" | "shield" | "user" | "upload" | "sliders" | "logout" | "suggestion-0" | "suggestion-1" | "suggestion-2" | "suggestion-3";
+
+function Icon({ name }: { name: IconName }) {
+  const common = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+  const paths: Record<IconName, ReactNode> = {
+    plus: <><path d="M12 5v14M5 12h14" /></>,
+    chat: <><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" /></>,
+    library: <><path d="M4 4h6v16H4zM14 4h6v16h-6z" /><path d="M7 8h0M17 8h0" /></>,
+    activity: <><path d="M4 19V9M10 19V5M16 19v-7M22 19V3" /></>,
+    link: <><path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1" /><path d="M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 20l1.1-1.1" /></>,
+    settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1z" /></>,
+    menu: <><path d="M4 7h16M4 12h16M4 17h16" /></>, close: <><path d="m6 6 12 12M18 6 6 18" /></>,
+    "arrow-left": <><path d="m15 18-6-6 6-6" /></>, "arrow-right": <><path d="m9 18 6-6-6-6" /></>, "arrow-up": <><path d="m6 12 6-6 6 6M12 6v12" /></>,
+    paperclip: <><path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.6-9.6a4 4 0 0 1 5.7 5.7l-9.6 9.6a2 2 0 1 1-2.8-2.8l8.9-8.9" /></>,
+    sparkles: <><path d="m12 3 1.2 3.8L17 8l-3.8 1.2L12 13l-1.2-3.8L7 8l3.8-1.2zM19 14l.7 2.3L22 17l-2.3.7L19 20l-.7-2.3L16 17l2.3-.7z" /></>,
+    gauge: <><path d="M4.9 19a9 9 0 1 1 14.2 0" /><path d="m12 13 4-4" /><circle cx="12" cy="13" r="1" /></>,
+    shield: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></>,
+    user: <><circle cx="12" cy="8" r="4" /><path d="M4 22a8 8 0 0 1 16 0" /></>, upload: <><path d="M12 16V4M7 9l5-5 5 5M5 20h14" /></>,
+    sliders: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>, logout: <><path d="M10 17l5-5-5-5M15 12H3M21 19V5a2 2 0 0 0-2-2h-5" /></>,
+    "suggestion-0": <><path d="M9 18h6M10 22h4" /><path d="M8.5 14.5A7 7 0 1 1 15.5 14.5C14.5 15.3 14 16 14 18h-4c0-2-.5-2.7-1.5-3.5z" /></>,
+    "suggestion-1": <><path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4" /></>,
+    "suggestion-2": <><path d="M4 19V9M10 19V5M16 19v-7M22 19V3" /></>,
+    "suggestion-3": <><path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14" /></>,
+  };
+  return <svg {...common}>{paths[name]}</svg>;
 }
 
 function LibraryView({ brands, templates, storageMode, onSave }: { brands: BrandKit[]; templates: ContentTemplate[]; storageMode: "local" | "supabase"; onSave: (type: "brand" | "template", value: BrandKit | ContentTemplate) => Promise<void> }) {

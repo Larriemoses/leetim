@@ -2,7 +2,7 @@
 
 Leetim is a general-purpose AI workspace that routes each request to an appropriate free-tier model while preserving one prompt package, one approval boundary, and one audit trail. It drafts content; it never sends email or publishes posts without a separate user approval action.
 
-The browser interface includes open-ended chat, manual or automatic model routing, selectable workload levels, a reusable brand library, and model-usage activity. Supabase Auth protects the workspace, while server-only routes store library and activity data in Supabase.
+The browser interface includes open-ended chat, manual or automatic model routing, automatically detected workload levels, a reusable brand library, profile preferences, and model-usage activity. Supabase Auth protects the workspace, while server-only routes store library and activity data in Supabase.
 
 The Connections screen reports readiness for Gemini, Groq, OpenRouter, and Supabase without exposing credentials. Missing cloud keys are skipped safely and the router advances to the next configured cloud provider.
 

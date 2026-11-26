@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { clearRestingModels, routeCompletion, type CompletionCaller } from "@/lib/router";
 import { validateFlyerOutput } from "@/lib/output-validation";
 import { starterBrand, starterTemplate } from "@/lib/library";
+import { detectWorkload } from "@/lib/workload";
 
 describe("model router", () => {
   beforeEach(() => clearRestingModels());
@@ -76,4 +77,10 @@ describe("model router", () => {
     expect(result.valid).toBe(false);
     expect(result.errors.join(" ")).toContain("₦25,000");
   });
+});
+
+describe("automatic workload detection", () => {
+  it("routes greetings as light work", () => expect(detectWorkload("Hey, good evening" )).toBe("light"));
+  it("routes implementation problems as technical work", () => expect(detectWorkload("Debug this Next.js API error" )).toBe("technical"));
+  it("routes strategic analysis as heavy work", () => expect(detectWorkload("Compare these options and create a detailed strategy" )).toBe("heavy"));
 });

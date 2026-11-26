@@ -4,14 +4,16 @@ import { buildPrompt } from "@/lib/prompts";
 import { routeCompletion } from "@/lib/router";
 import { requireApiUser } from "@/lib/auth";
 import { workloadTier, type ModelChoiceId, type WorkloadName } from "@/config/models";
+import { detectWorkload } from "@/lib/workload";
 
 const requestSchema = z.object({
   request: z.string().min(3).max(50_000),
-  workload: z.enum(["light", "standard", "heavy", "technical"]).default("standard"),
   modelChoice: z.enum(["auto", "gemini", "groq-heavy", "groq-light", "openrouter-free"]).default("auto"),
   allowFallback: z.boolean().default(true),
   brandKit: z.string().max(20_000).optional(),
   template: z.string().max(20_000).optional(),
+  customInstructions: z.string().max(5_000).optional(),
+  concise: z.boolean().default(false),
 });
 
 export async function POST(request: Request) {
@@ -19,7 +21,7 @@ export async function POST(request: Request) {
   if ("response" in auth) return auth.response;
   try {
     const body = requestSchema.parse(await request.json());
-    const workload = body.workload as WorkloadName;
+    const workload = detectWorkload(body.request) as WorkloadName;
     const temperature = workload === "technical" ? 0.2 : workload === "heavy" ? 0.4 : workload === "light" ? 0.3 : 0.5;
     const prompt = buildPrompt({ ...body, workload });
     const result = await routeCompletion({
