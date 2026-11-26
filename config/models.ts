@@ -29,12 +29,12 @@ export const providers = {
 
 export const tiers: Record<TierName, ModelTarget[]> = {
   heavy: [
-    { provider: "gemini", model: modelEnv.GEMINI_HEAVY_MODEL },
     { provider: "groq", model: modelEnv.GROQ_HEAVY_MODEL, dailyLimit: 1_000 },
+    { provider: "gemini", model: modelEnv.GEMINI_HEAVY_MODEL },
   ],
   standard: [
-    { provider: "gemini", model: modelEnv.GEMINI_STANDARD_MODEL },
     { provider: "groq", model: modelEnv.GROQ_HEAVY_MODEL, dailyLimit: 1_000 },
+    { provider: "gemini", model: modelEnv.GEMINI_STANDARD_MODEL },
     { provider: "openrouter", model: modelEnv.OPENROUTER_FREE_MODEL, dailyLimit: 50 },
   ],
   light: [

@@ -10,7 +10,7 @@ type Result = { content: string; provider: string; model: string; tier: string; 
 type Message = { id: string; role: "user" | "assistant"; content: string; result?: Result; error?: boolean };
 type Run = { id: number; created_at: string; task: string; tier: string; provider: string; model: string; fallback_used: boolean; duration_ms: number; tokens: number };
 type Usage = { provider: string; model: string; requests: number; tokens: number };
-type Connection = { id: string; label: string; configured: boolean; detail: string };
+type Connection = { id: string; label: string; configured: boolean; detail: string; kind: "tool" | "model" | "data"; available: boolean };
 
 const libraryKey = "ai-task-hub-library-v1";
 const suggestions = [
@@ -30,7 +30,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   const [messages, setMessages] = useState<Message[]>([]);
   const [brands, setBrands] = useState<BrandKit[]>([starterBrand]);
   const [templates, setTemplates] = useState<ContentTemplate[]>([starterTemplate]);
-  const [brandId, setBrandId] = useState(starterBrand.id);
+  const [brandId, setBrandId] = useState("");
   const [storageMode, setStorageMode] = useState<"local" | "supabase">("local");
   const [runs, setRuns] = useState<Run[]>([]);
   const [usage, setUsage] = useState<Usage[]>([]);
@@ -129,7 +129,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
       <header className="chat-header">
         <button className="menu-button" onClick={() => setSidebarOpen(true)} type="button" aria-label="Open sidebar">☰</button>
         <div className="header-title"><strong>{view === "chat" ? "New conversation" : view === "library" ? "Brand library" : view === "activity" ? "Activity" : "Connections"}</strong>{view === "chat" && <span>{modelChoice === "auto" ? "auto routing" : "manual model"}</span>}</div>
-        {view === "chat" ? <div className="model-controls"><select aria-label="Model" value={modelChoice} onChange={(event) => setModelChoice(event.target.value as ModelChoice)}><option value="auto">Auto model</option><option value="gemini">Gemini 3.8 Flash</option><option value="groq-heavy">Groq GPT-OSS 120B</option><option value="groq-light">Groq GPT-OSS 20B</option><option value="openrouter-free">OpenRouter Free</option></select><select aria-label="Workload" value={workload} onChange={(event) => setWorkload(event.target.value as Workload)}><option value="light">Light</option><option value="standard">Standard</option><option value="heavy">Heavy</option><option value="technical">Technical</option></select></div> : <button className="text-button" onClick={() => setView("chat")} type="button">Back to chat</button>}
+        {view === "chat" ? <div className="header-route"><span>{modelChoice === "auto" ? "Auto model" : modelChoice.replace("-", " ")}</span><span>{workload}</span></div> : <button className="text-button" onClick={() => setView("chat")} type="button">Back to chat</button>}
       </header>
 
       {view === "chat" && <div className="chat-view">
@@ -142,8 +142,9 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
             <textarea aria-label="Message" placeholder="Message Leetim…" value={request} onChange={(event) => setRequest(event.target.value)} onKeyDown={handleComposerKey} rows={2} />
             <div className="composer-toolbar">
               <details className="context-menu"><summary>＋ Context</summary><div className="context-popover"><label>Brand<select value={brandId} onChange={(event) => setBrandId(event.target.value)}><option value="">No brand kit</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label><small>{selectedBrand ? `${selectedBrand.name} will be sent with this message.` : "No saved context selected."}</small></div></details>
+              <label className="route-control"><span>Model</span><select aria-label="Choose AI model" value={modelChoice} onChange={(event) => setModelChoice(event.target.value as ModelChoice)}><option value="auto">Auto</option><option value="gemini">Gemini 3.8</option><option value="groq-heavy">Groq 120B</option><option value="groq-light">Groq 20B</option><option value="openrouter-free">OpenRouter</option></select></label>
+              <label className="route-control"><span>Effort</span><select aria-label="Choose workload level" value={workload} onChange={(event) => setWorkload(event.target.value as Workload)}><option value="light">Light</option><option value="standard">Standard</option><option value="heavy">Heavy</option><option value="technical">Technical</option></select></label>
               <label className="fallback-toggle"><input checked={allowFallback} onChange={(event) => setAllowFallback(event.target.checked)} type="checkbox" />Fallback</label>
-              <span className={`route-badge ${workload === "technical" ? "heavy" : workload}`}>{workload}</span>
               <button className="send-button" disabled={loading || request.trim().length < 3} type="submit" aria-label="Send message">↑</button>
             </div>
           </form>
@@ -187,5 +188,8 @@ function ActivityView({ runs, usage, connected }: { runs: Run[]; usage: Usage[];
 }
 
 function ConnectionsView({ connections }: { connections: Connection[] }) {
-  return <div className="secondary-view"><div className="view-intro"><div><h1>Connections</h1><p>Leetim routes through whichever private and cloud services are ready.</p></div></div><div className="connections-list">{connections.map((connection) => <article key={connection.id}><div className={`connection-mark ${connection.id}`}><span>{connection.label.slice(0, 1)}</span></div><div><strong>{connection.label}</strong><p>{connection.detail}</p></div><span className={connection.configured ? "connection-state ready" : "connection-state"}>{connection.configured ? "Ready" : "Setup needed"}</span></article>)}</div><div className="connection-note"><strong>Keys stay server-side.</strong><p>Add cloud credentials to <code>.env.local</code> for local use and to your deployment environment for production. They are never exposed to the browser.</p></div></div>;
+  const tools = connections.filter((connection) => connection.kind === "tool");
+  const infrastructure = connections.filter((connection) => connection.kind !== "tool");
+  const renderConnection = (connection: Connection) => <article key={connection.id}><div className={`connection-mark ${connection.id}`}><span>{connection.label.slice(0, 1)}</span></div><div><strong>{connection.label}</strong><p>{connection.detail}</p></div><span className={connection.configured ? "connection-state ready" : "connection-state"}>{connection.configured ? "Connected" : connection.available ? "Setup needed" : "Coming next"}</span></article>;
+  return <div className="secondary-view"><div className="view-intro"><div><h1>Connections</h1><p>Link the services Leetim can work with on your behalf, always behind approval.</p></div></div><div className="connection-group"><h2>Apps & tools</h2><p>These will become secure OAuth or MCP connections—not API keys exposed in your browser.</p><div className="connections-list">{tools.map(renderConnection)}</div></div><div className="connection-group"><h2>AI & data infrastructure</h2><div className="connections-list">{infrastructure.map(renderConnection)}</div></div><div className="connection-note"><strong>Human approval stays on.</strong><p>Connected tools may read permitted context and prepare actions. Sending email or publishing content will still require your confirmation.</p></div></div>;
 }

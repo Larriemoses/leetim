@@ -29,7 +29,19 @@ describe("model router", () => {
     };
     const result = await routeCompletion({ tier: "heavy", task: "complex_code", system: "rules", user: "solve", temperature: 0.2 }, caller);
     expect(result.content).toBe("capacity fallback");
-    expect(result.provider).toBe("groq");
+    expect(result.fallbackUsed).toBe(true);
+    expect(calls).toBe(2);
+  });
+
+  it("falls back when a provider request times out", async () => {
+    let calls = 0;
+    const caller: CompletionCaller = async () => {
+      calls += 1;
+      if (calls === 1) throw new OpenAI.APIConnectionTimeoutError();
+      return { content: "timeout fallback", tokens: 8 };
+    };
+    const result = await routeCompletion({ tier: "standard", task: "general_chat", system: "rules", user: "hello", temperature: 0.3 }, caller);
+    expect(result.content).toBe("timeout fallback");
     expect(result.fallbackUsed).toBe(true);
     expect(calls).toBe(2);
   });

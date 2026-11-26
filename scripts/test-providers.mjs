@@ -16,7 +16,7 @@ for (const [name, keyName, baseURL, modelName] of targets) {
     continue;
   }
   try {
-    const client = new OpenAI({ apiKey, baseURL });
+    const client = new OpenAI({ apiKey, baseURL, maxRetries: 0, timeout: 7_000 });
     const response = await client.chat.completions.create({ model, messages: [{ role: "user", content: "Say hello in five words." }] });
     console.log(`${name}: ${response.choices[0]?.message.content}`);
   } catch (error) {

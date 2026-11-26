@@ -12,7 +12,9 @@ const targetKey = (target: ModelTarget) => `${target.provider}:${target.model}`;
 class ProviderUnavailableError extends Error {}
 
 function shouldFallback(error: unknown) {
-  return error instanceof ProviderUnavailableError || (error instanceof OpenAI.APIError && (error.status === 404 || error.status === 429 || error.status >= 500));
+  return error instanceof ProviderUnavailableError
+    || error instanceof OpenAI.APIConnectionError
+    || (error instanceof OpenAI.APIError && (error.status === 404 || error.status === 429 || error.status >= 500));
 }
 
 async function defaultCaller(target: ModelTarget, input: CompletionInput) {
@@ -22,7 +24,7 @@ async function defaultCaller(target: ModelTarget, input: CompletionInput) {
     apiKey: provider.apiKey,
     baseURL: provider.baseURL,
     maxRetries: 0,
-    timeout: 20_000,
+    timeout: 7_000,
   });
   const response = await client.chat.completions.create({
     model: target.model,
