@@ -18,7 +18,12 @@ function shouldFallback(error: unknown) {
 async function defaultCaller(target: ModelTarget, input: CompletionInput) {
   const provider = providers[target.provider];
   if (!provider.apiKey) throw new ProviderUnavailableError(`Missing ${target.provider.toUpperCase()} API key`);
-  const client = new OpenAI({ apiKey: provider.apiKey, baseURL: provider.baseURL });
+  const client = new OpenAI({
+    apiKey: provider.apiKey,
+    baseURL: provider.baseURL,
+    maxRetries: 0,
+    timeout: 20_000,
+  });
   const response = await client.chat.completions.create({
     model: target.model,
     temperature: input.temperature,
