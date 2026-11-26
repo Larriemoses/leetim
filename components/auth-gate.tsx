@@ -6,6 +6,13 @@ import { getBrowserAuthClient } from "@/lib/auth-browser";
 
 type AuthState = { loading: boolean; email?: string };
 
+function getAuthCallbackUrl() {
+  const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
+  const isLocal = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+  const origin = isLocal ? window.location.origin : configuredSiteUrl ?? "https://leetim.vercel.app";
+  return `${origin}/auth/callback`;
+}
+
 export function AuthGate() {
   const [auth, setAuth] = useState<AuthState>({ loading: true });
   const [error, setError] = useState("");
@@ -36,7 +43,7 @@ export function AuthGate() {
     const { error: oauthError } = await client.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: getAuthCallbackUrl(),
         queryParams: { prompt: "select_account" },
       },
     });

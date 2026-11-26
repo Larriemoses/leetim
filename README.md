@@ -39,7 +39,7 @@ Current Gemini embeddings use `gemini-embedding-001`, the embedding model expose
 
 For Vercel, add the same variables to the Vercel project and redeploy. Supabase Edge Function Secrets are a separate environment and do not configure Next.js routes running on Vercel.
 
-Google sign-in requires the Google provider under Supabase **Authentication → Sign In / Providers** and both `http://localhost:3000/auth/callback` and the production `/auth/callback` URL in Supabase's redirect allow list. The server still enforces `LEETIM_ALLOWED_EMAILS` after Google authentication.
+Google sign-in requires the Google provider under Supabase **Authentication → Sign In / Providers**. Under **Authentication → URL Configuration**, set the Site URL to `https://leetim.vercel.app` and add both `http://localhost:3000/auth/callback` and `https://leetim.vercel.app/auth/callback` to the Redirect URLs allow list. Set `NEXT_PUBLIC_SITE_URL=https://leetim.vercel.app` in Vercel. The server still enforces `LEETIM_ALLOWED_EMAILS` after Google authentication.
 
 Provider keys and the Supabase secret key are read only by server code. Do not put secrets in variables prefixed with `NEXT_PUBLIC_`; only the Supabase URL and publishable key are intended for the browser.
 
