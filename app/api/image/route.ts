@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/lib/auth";
 import { resolveImageModel } from "@/config/image-models";
+import { getPublicWebsiteContext } from "@/lib/public-web-context";
 
 export const runtime = "nodejs";
 
@@ -29,7 +30,8 @@ export async function POST(request: Request) {
     if (!accountId || !token) throw new Error("Cloudflare image generation is not configured.");
 
     const startedAt = Date.now();
-    const precisePrompt = `Follow this description precisely. Include every requested element, preserve the requested count, placement, colours, and style, and do not add unrelated subjects.\n\n${prompt}`;
+    const websiteContext = await getPublicWebsiteContext(prompt);
+    const precisePrompt = `Follow this description precisely. Include every requested element, preserve the requested count, placement, colours, and style, and do not add unrelated subjects. Render requested wording exactly as written.\n\n${prompt}${websiteContext ? `\n\nPublic website context (use this only for factual brand direction): ${websiteContext}` : ""}`;
     const form = new FormData();
     form.append("prompt", precisePrompt);
     form.append("width", "1024");

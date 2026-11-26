@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { TaskHub } from "@/components/task-hub";
-import { getBrowserAuthClient } from "@/lib/auth-browser";
+import { getBrowserAuthClient, syncServerAuth } from "@/lib/auth-browser";
 
 type AuthState = { loading: boolean; email?: string };
 
@@ -22,18 +22,18 @@ export function AuthGate() {
     async function loadSession() {
       const browserClient = getBrowserAuthClient();
       const browserSession = browserClient ? (await browserClient.auth.getSession()).data.session : null;
-      if (browserSession) {
-        await fetch("/api/auth/exchange", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ accessToken: browserSession.access_token }),
-        });
-      }
+      if (browserSession) await syncServerAuth(browserSession.access_token);
       const response = await fetch("/api/auth/session", { cache: "no-store" });
       const data = await response.json();
       setAuth({ loading: false, email: data.authenticated ? data.email : undefined });
     }
     void loadSession().catch(() => setAuth({ loading: false }));
+    const browserClient = getBrowserAuthClient();
+    const subscription = browserClient?.auth.onAuthStateChange((event, session) => {
+      if (event === "TOKEN_REFRESHED" && session) void syncServerAuth(session.access_token);
+      if (event === "SIGNED_OUT") setAuth({ loading: false });
+    }).data.subscription;
+    return () => subscription?.unsubscribe();
   }, []);
 
   async function signInWithGoogle() {

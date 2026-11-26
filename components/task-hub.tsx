@@ -7,6 +7,7 @@ import Image from "next/image";
 import { starterBrand, starterTemplate, type BrandKit, type ContentTemplate } from "@/lib/library";
 import { isImageGenerationRequest } from "@/lib/image-intent";
 import { loadGeneratedImage, saveGeneratedImage, type StoredImage } from "@/lib/image-store";
+import { authenticatedFetch } from "@/lib/auth-browser";
 
 type View = "chat" | "library" | "activity" | "connections" | "settings";
 type Workload = "light" | "standard" | "heavy" | "technical";
@@ -69,7 +70,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   const selectedBrand = brands.find((brand) => brand.id === brandId);
 
   const loadDashboard = useCallback(async () => {
-    const response = await fetch("/api/dashboard");
+    const response = await authenticatedFetch("/api/dashboard");
     if (!response.ok) return;
     const data = await response.json();
     setRuns(data.runs ?? []); setUsage(data.usage ?? []);
@@ -77,7 +78,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
 
   useEffect(() => {
     async function loadInitialData() {
-      const [libraryResponse, dashboardResponse, connectionsResponse] = await Promise.all([fetch("/api/library"), fetch("/api/dashboard"), fetch("/api/connections")]);
+      const [libraryResponse, dashboardResponse, connectionsResponse] = await Promise.all([authenticatedFetch("/api/library"), authenticatedFetch("/api/dashboard"), authenticatedFetch("/api/connections")]);
       const libraryData = libraryResponse.ok ? await libraryResponse.json() : { connected: false };
       if (libraryData.connected) {
         setStorageMode("supabase");
@@ -138,7 +139,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     const nextTemplates = type === "template" ? [...templates.filter((item) => item.id !== value.id), value as ContentTemplate] : templates;
     setBrands(nextBrands); setTemplates(nextTemplates);
     if (storageMode === "supabase") {
-      const response = await fetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, value }) });
+      const response = await authenticatedFetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, value }) });
       if (!response.ok) throw new Error((await response.json()).error ?? "Unable to save");
     } else {
       window.localStorage.setItem(libraryKey, JSON.stringify({ brands: nextBrands, templates: nextTemplates }));
@@ -168,7 +169,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     try {
       const selectedImageModel = modelChoice.startsWith("image-");
       const imageRequest = selectedImageModel || isImageGenerationRequest(prompt);
-      const response = await fetch(imageRequest ? "/api/image" : "/api/run", {
+      const response = await authenticatedFetch(imageRequest ? "/api/image" : "/api/run", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: imageRequest
           ? JSON.stringify({ prompt, modelChoice: selectedImageModel ? modelChoice : "auto" })
