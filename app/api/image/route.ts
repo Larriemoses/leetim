@@ -3,6 +3,8 @@ import { z } from "zod";
 import { requireApiUser } from "@/lib/auth";
 import { resolveImageModel } from "@/config/image-models";
 import { getPublicWebsiteContext } from "@/lib/public-web-context";
+import { isDesignedGraphicRequest } from "@/lib/image-intent";
+import { compositeGraphicText, extractExactHeadline, stripQuotedWording } from "@/lib/graphic-compositor";
 
 export const runtime = "nodejs";
 
@@ -30,15 +32,23 @@ export async function POST(request: Request) {
     if (!accountId || !token) throw new Error("Cloudflare image generation is not configured.");
 
     const startedAt = Date.now();
+    const designedGraphic = isDesignedGraphicRequest(prompt);
+    const width = designedGraphic ? 768 : 1024;
+    const height = designedGraphic ? 1024 : 768;
+    const exactHeadline = designedGraphic ? extractExactHeadline(prompt) : "";
     const websiteContext = await getPublicWebsiteContext(prompt);
-    const precisePrompt = `Follow this description precisely. Include every requested element, preserve the requested count, placement, colours, and style, and do not add unrelated subjects. Render requested wording exactly as written.\n\n${prompt}${websiteContext ? `\n\nPublic website context (use this only for factual brand direction): ${websiteContext}` : ""}`;
+    const visualRequest = exactHeadline ? stripQuotedWording(prompt) : prompt;
+    const typographyDirection = designedGraphic && exactHeadline
+      ? "Create only the visual background and decorative artwork. Leave a clean, uncluttered area across the top quarter for a headline. Do not render any words, letters, numbers, captions, logos, watermarks, or imitation typography anywhere in the image."
+      : "Render requested wording exactly as written.";
+    const precisePrompt = `Follow this description precisely. Include every requested visual element, preserve the requested count, placement, colours, and style, and do not add unrelated subjects. ${typographyDirection}\n\n${visualRequest}${websiteContext ? `\n\nPublic website context (use this only for factual brand direction): ${websiteContext}` : ""}`;
     const form = new FormData();
     form.append("prompt", precisePrompt);
-    form.append("width", "1024");
-    form.append("height", "768");
+    form.append("width", String(width));
+    form.append("height", String(height));
     form.append("guidance", "5");
     const jsonBody = model.includes("lucid-origin")
-      ? { prompt: precisePrompt, guidance: 7, width: 1024, height: 768, num_steps: 24 }
+      ? { prompt: precisePrompt, guidance: 7, width, height, num_steps: 24 }
       : { prompt: precisePrompt, steps: 4 };
     const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`, {
       method: "POST",
@@ -54,9 +64,10 @@ export async function POST(request: Request) {
       throw new Error(providerMessage || "Cloudflare could not generate that image.");
     }
 
+    const finalImage = designedGraphic ? await compositeGraphicText(payload.data.result.image, prompt, width, height) : payload.data.result.image;
     return NextResponse.json({
-      content: "Here’s the image I generated for you.",
-      image: { dataUrl: `data:image/jpeg;base64,${payload.data.result.image}`, mimeType: "image/jpeg", alt: prompt },
+      content: designedGraphic && exactHeadline ? "Here’s your design. I rendered the headline separately so the wording stays exact." : "Here’s the image I generated for you.",
+      image: { dataUrl: `data:image/jpeg;base64,${finalImage}`, mimeType: "image/jpeg", alt: prompt },
       provider: "cloudflare",
       model,
       tier: "image",

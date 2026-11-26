@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isImageGenerationRequest } from "../lib/image-intent";
+import { isDesignedGraphicRequest, isImageGenerationRequest } from "../lib/image-intent";
 
 describe("image generation intent", () => {
   it.each([
@@ -20,4 +20,14 @@ describe("image generation intent", () => {
     "How does image generation work?",
     "Write an image prompt for a cat",
   ])("does not misroute %s", (request) => expect(isImageGenerationRequest(request)).toBe(false));
+});
+
+describe("designed graphic intent", () => {
+  it("recognizes a flyer that needs deterministic typography", () => {
+    expect(isDesignedGraphicRequest("Create a vertical Thanksgiving flyer for FaithCine")).toBe(true);
+  });
+
+  it("does not treat an ordinary photograph as a designed graphic", () => {
+    expect(isDesignedGraphicRequest("Generate a photo of a pumpkin")).toBe(false);
+  });
 });
