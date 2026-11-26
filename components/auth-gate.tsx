@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { TaskHub } from "@/components/task-hub";
+import { getBrowserAuthClient } from "@/lib/auth-browser";
 
 type AuthState = { loading: boolean; email?: string };
 
@@ -11,11 +12,36 @@ export function AuthGate() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    fetch("/api/auth/session", { cache: "no-store" })
-      .then((response) => response.json())
-      .then((data) => setAuth({ loading: false, email: data.authenticated ? data.email : undefined }))
-      .catch(() => setAuth({ loading: false }));
+    async function loadSession() {
+      const browserClient = getBrowserAuthClient();
+      const browserSession = browserClient ? (await browserClient.auth.getSession()).data.session : null;
+      if (browserSession) {
+        await fetch("/api/auth/exchange", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accessToken: browserSession.access_token }),
+        });
+      }
+      const response = await fetch("/api/auth/session", { cache: "no-store" });
+      const data = await response.json();
+      setAuth({ loading: false, email: data.authenticated ? data.email : undefined });
+    }
+    void loadSession().catch(() => setAuth({ loading: false }));
   }, []);
+
+  async function signInWithGoogle() {
+    setError("");
+    const client = getBrowserAuthClient();
+    if (!client) { setError("Supabase Auth is not configured"); return; }
+    const { error: oauthError } = await client.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+        queryParams: { prompt: "select_account" },
+      },
+    });
+    if (oauthError) setError(oauthError.message);
+  }
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -34,6 +60,7 @@ export function AuthGate() {
   }
 
   async function signOut() {
+    await getBrowserAuthClient()?.auth.signOut();
     await fetch("/api/auth/logout", { method: "POST" });
     setAuth({ loading: false });
   }
@@ -44,6 +71,8 @@ export function AuthGate() {
     <p className="auth-kicker">Private workspace</p>
     <h1>Welcome back.</h1>
     <p>Sign in to your protected AI operations workspace.</p>
+    <button className="google-button" onClick={() => void signInWithGoogle()} type="button"><span>G</span> Continue with Google</button>
+    <div className="auth-divider"><span>or use your password</span></div>
     <form onSubmit={signIn}>
       <label>Email<input autoComplete="email" name="email" required type="email" /></label>
       <label>Password<input autoComplete="current-password" minLength={8} name="password" required type="password" /></label>

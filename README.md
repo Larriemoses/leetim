@@ -35,6 +35,8 @@ Model IDs live only in `config/models.ts` and environment variables. A task rema
 
 For Vercel, add the same variables to the Vercel project and redeploy. Supabase Edge Function Secrets are a separate environment and do not configure Next.js routes running on Vercel.
 
+Google sign-in requires the Google provider under Supabase **Authentication → Sign In / Providers** and both `http://localhost:3000/auth/callback` and the production `/auth/callback` URL in Supabase's redirect allow list. The server still enforces `LEETIM_ALLOWED_EMAILS` after Google authentication.
+
 Provider keys and the Supabase secret key are read only by server code. Do not put secrets in variables prefixed with `NEXT_PUBLIC_`; only the Supabase URL and publishable key are intended for the browser.
 
 Flyer output is parsed as JSON and checked against its selected template. Product name, price, link, and phone must exactly match the selected brand kit, and blocked words trigger one automatic repair attempt before the draft is flagged for review.
