@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, FormEvent, KeyboardEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { ChangeEvent, FormEvent, KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { starterBrand, starterTemplate, type BrandKit, type ContentTemplate } from "@/lib/library";
@@ -50,6 +50,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   const [usage, setUsage] = useState<Usage[]>([]);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(false);
+  const conversationRef = useRef<HTMLDivElement>(null);
   const selectedBrand = brands.find((brand) => brand.id === brandId);
 
   const loadDashboard = useCallback(async () => {
@@ -107,6 +108,15 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
       return next;
     });
   }, [chatTitle, currentChatId, historyReady, messages, modelChoice]);
+
+  useEffect(() => {
+    if (view !== "chat" || !historyReady) return;
+    const frame = window.requestAnimationFrame(() => {
+      const conversation = conversationRef.current;
+      if (conversation) conversation.scrollTo({ top: conversation.scrollHeight, behavior: messages.length ? "smooth" : "auto" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [currentChatId, historyReady, loading, messages, view]);
 
   async function saveItem(type: "brand" | "template", value: BrandKit | ContentTemplate) {
     const nextBrands = type === "brand" ? [...brands.filter((item) => item.id !== value.id), value as BrandKit] : brands;
@@ -173,6 +183,12 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     window.localStorage.setItem(fallbackKey, String(value));
   }
 
+  function scrollConversation(position: "top" | "bottom") {
+    const conversation = conversationRef.current;
+    if (!conversation) return;
+    conversation.scrollTo({ top: position === "top" ? 0 : conversation.scrollHeight, behavior: "smooth" });
+  }
+
   return <div className="app-shell">
     {showIntro && <IntroOverlay name={profile.displayName} onFinish={finishIntro} />}
     {sidebarOpen && <button className="scrim" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)} type="button" />}
@@ -193,10 +209,11 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
       </header>
 
       {view === "chat" && <div className="chat-view">
-        <div className="conversation" aria-live="polite">
+        <div className="conversation" aria-live="polite" ref={conversationRef}>
           {messages.length === 0 ? <Welcome name={profile.displayName} onChoose={chooseSuggestion} /> : messages.map((message) => <ChatMessage key={message.id} message={message} profile={profile} />)}
           {loading && <div className="message assistant"><div className="avatar">AI</div><div className="message-body"><div className="thinking"><i /><i /><i /></div></div></div>}
         </div>
+        {messages.length > 0 && <div className="chat-scroll-controls" aria-label="Conversation navigation"><button onClick={() => scrollConversation("top")} title="Go to top" type="button" aria-label="Go to top"><Icon name="chevron-up" /></button><button onClick={() => scrollConversation("bottom")} title="Go to latest message" type="button" aria-label="Go to latest message"><Icon name="chevron-down" /></button></div>}
         <div className="composer-dock">
           <form className="chat-composer" onSubmit={submit}>
             <textarea aria-label="Message" placeholder="Message Leetim…" value={request} onChange={(event) => setRequest(event.target.value)} onKeyDown={handleComposerKey} rows={2} />
@@ -304,7 +321,7 @@ function LeetimLogo({ compact = false, hero = false }: { compact?: boolean; hero
   return <div className={hero ? "leetim-logo hero-logo" : "leetim-logo"} aria-label="Leetim"><span>le</span><i className="brand-bars"><b /><b /><b /></i><span>tim</span></div>;
 }
 
-type IconName = "plus" | "chat" | "history" | "library" | "activity" | "link" | "settings" | "menu" | "close" | "arrow-left" | "arrow-right" | "arrow-up" | "paperclip" | "sparkles" | "gauge" | "shield" | "user" | "upload" | "sliders" | "logout" | "edit" | "copy" | "share" | "check" | "suggestion-0" | "suggestion-1" | "suggestion-2" | "suggestion-3";
+type IconName = "plus" | "chat" | "history" | "library" | "activity" | "link" | "settings" | "menu" | "close" | "arrow-left" | "arrow-right" | "arrow-up" | "chevron-up" | "chevron-down" | "paperclip" | "sparkles" | "gauge" | "shield" | "user" | "upload" | "sliders" | "logout" | "edit" | "copy" | "share" | "check" | "suggestion-0" | "suggestion-1" | "suggestion-2" | "suggestion-3";
 
 function Icon({ name }: { name: IconName }) {
   const common = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
@@ -318,6 +335,7 @@ function Icon({ name }: { name: IconName }) {
     settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1z" /></>,
     menu: <><path d="M4 7h16M4 12h16M4 17h16" /></>, close: <><path d="m6 6 12 12M18 6 6 18" /></>,
     "arrow-left": <><path d="m15 18-6-6 6-6" /></>, "arrow-right": <><path d="m9 18 6-6-6-6" /></>, "arrow-up": <><path d="m6 12 6-6 6 6M12 6v12" /></>,
+    "chevron-up": <><path d="m6 15 6-6 6 6" /></>, "chevron-down": <><path d="m6 9 6 6 6-6" /></>,
     paperclip: <><path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.6-9.6a4 4 0 0 1 5.7 5.7l-9.6 9.6a2 2 0 1 1-2.8-2.8l8.9-8.9" /></>,
     sparkles: <><path d="m12 3 1.2 3.8L17 8l-3.8 1.2L12 13l-1.2-3.8L7 8l3.8-1.2zM19 14l.7 2.3L22 17l-2.3.7L19 20l-.7-2.3L16 17l2.3-.7z" /></>,
     gauge: <><path d="M4.9 19a9 9 0 1 1 14.2 0" /><path d="m12 13 4-4" /><circle cx="12" cy="13" r="1" /></>,
