@@ -95,9 +95,10 @@ button { color:inherit; }
 .formatted-content :not(pre)>code { padding:2px 5px; border:1px solid var(--line); border-radius:4px; color:var(--blue); background:var(--soft); font-size:.9em; }
 .formatted-content pre { overflow:auto; border:1px solid var(--line); border-radius:9px; background:#08080a; }
 .formatted-content pre code { display:block; padding:14px; white-space:pre; font:12px/1.65 "SFMono-Regular",Consolas,monospace; }
-.formatted-content table { width:100%; display:block; overflow-x:auto; border-collapse:collapse; border:1px solid var(--line); border-radius:9px; font-size:12px; line-height:1.5; }
+.table-scroll { max-width:100%; overflow-x:auto; border:1px solid var(--line); border-radius:9px; }
+.formatted-content table { width:100%; min-width:560px; border-collapse:collapse; table-layout:auto; font-size:12px; line-height:1.5; }
 .formatted-content thead { background:var(--soft); }.formatted-content th { color:#f0f1f2; font-weight:700; text-align:left; }
-.formatted-content th,.formatted-content td { min-width:145px; padding:10px 12px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); vertical-align:top; }
+.formatted-content th,.formatted-content td { min-width:0; padding:10px 12px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere; }
 .formatted-content th:last-child,.formatted-content td:last-child { border-right:0; }.formatted-content tr:last-child td { border-bottom:0; }
 .formatted-content tbody tr:nth-child(even) { background:rgba(255,255,255,.018); }
 .message-error { color:var(--danger); }
@@ -133,6 +134,8 @@ button { color:inherit; }
 .route-control>svg { width:15px; height:15px; color:var(--blue); }
 .route-control select { max-width:135px; padding:6px 23px 6px 7px; border:1px solid var(--line); border-radius:7px; background:var(--soft); color:var(--text); font-size:11px; text-transform:none; letter-spacing:0; outline:none; }
 .route-control select:focus { border-color:var(--line-bright); }
+.model-policy { padding:4px 7px; border-radius:6px; font-size:9px; white-space:nowrap; }
+.model-policy.auto { color:var(--green); background:rgba(21,199,131,.08); }.model-policy.exact { color:var(--blue); background:rgba(53,184,238,.08); }
 .auto-effort { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:10px; white-space:nowrap; }
 .auto-effort svg { width:14px; height:14px; color:var(--green); }
 .route-badge { padding:5px 8px; border-radius:7px; color:var(--muted); background:var(--soft); font-size:11px; text-transform:capitalize; }
@@ -268,6 +271,7 @@ button { color:inherit; }
   .header-title span { display:none; }
   .route-control span { display:none; }
   .route-control select { max-width:112px; }
+  .model-policy { display:none; }
   .auto-effort { display:none; }
   .conversation { padding:24px 14px 145px; }
   .welcome { margin-top:45px; }

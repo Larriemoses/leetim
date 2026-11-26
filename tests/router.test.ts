@@ -69,6 +69,16 @@ describe("model router", () => {
     expect(result.fallbackUsed).toBe(false);
   });
 
+  it("keeps a named model exact even when fallback is requested by the client", async () => {
+    const attempted: string[] = [];
+    const caller: CompletionCaller = async (target) => {
+      attempted.push(`${target.provider}:${target.model}`);
+      return { content: "exact answer", tokens: 4 };
+    };
+    await routeCompletion({ tier: "standard", modelChoice: "gemini", allowFallback: true, task: "general_chat", system: "rules", user: "answer", temperature: 0.2 }, caller);
+    expect(attempted).toEqual(["gemini:gemini-3.8-flash"]);
+  });
+
   it("catches an incorrect exact price in flyer output", () => {
     const output = JSON.stringify({
       headline: "A clear offer", subheading: "Made for you", body: "Get started today", cta: "Book now",

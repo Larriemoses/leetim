@@ -29,6 +29,7 @@ async function defaultCaller(target: ModelTarget, input: CompletionInput) {
   const response = await client.chat.completions.create({
     model: target.model,
     temperature: input.temperature,
+    max_tokens: input.tier === "heavy" ? 6_000 : input.tier === "standard" ? 3_500 : 1_800,
     messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }],
   });
   return { content: response.choices[0]?.message.content ?? "", tokens: response.usage?.total_tokens ?? 0 };
@@ -58,9 +59,7 @@ async function logRun(result: RoutedCompletion, task: string) {
 export async function routeCompletion(input: CompletionInput, caller: CompletionCaller = defaultCaller): Promise<RoutedCompletion> {
   const automaticTargets = tiers[input.tier];
   const selected = input.modelChoice && input.modelChoice !== "auto" ? selectableModels[input.modelChoice] : null;
-  const targets = selected
-    ? [selected, ...(input.allowFallback ? automaticTargets.filter((target) => targetKey(target) !== targetKey(selected)) : [])]
-    : automaticTargets;
+  const targets = selected ? [selected] : automaticTargets;
   const failures: string[] = [];
 
   for (const [index, target] of targets.entries()) {
@@ -78,6 +77,7 @@ export async function routeCompletion(input: CompletionInput, caller: Completion
       failures.push(`${key}: ${error instanceof Error ? error.message : "request failed"}`);
     }
   }
+  if (selected) throw new Error(`${selected.label} is unavailable right now. Choose Auto to let Leetim use another healthy model, or try this model again shortly.`);
   throw new Error(`No model could complete this request. Try another model or retry shortly. ${failures.join(" | ")}`);
 }
 

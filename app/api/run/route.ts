@@ -23,6 +23,7 @@ export async function POST(request: Request) {
   try {
     const body = requestSchema.parse(await request.json());
     const workload = detectWorkload(body.request) as WorkloadName;
+    const exactModel = body.modelChoice !== "auto";
     const temperature = workload === "technical" ? 0.2 : workload === "heavy" ? 0.4 : workload === "light" ? 0.3 : 0.5;
     const prompt = buildPrompt({ ...body, workload });
     const result = await routeCompletion({
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
       tier: workloadTier[workload],
       workload,
       modelChoice: body.modelChoice as ModelChoiceId,
-      allowFallback: body.allowFallback,
+      allowFallback: exactModel ? false : body.allowFallback,
       temperature,
     });
     return NextResponse.json(result);
