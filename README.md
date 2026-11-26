@@ -2,7 +2,7 @@
 
 Leetim routes each job to an appropriate free-tier model while preserving one prompt package, one approval boundary, and one audit trail. It drafts content; it never sends email or publishes posts without a separate user approval action.
 
-The browser interface includes a task composer, reusable brand and template library, structured flyer checks, and model-usage activity. Until Supabase is configured, library data stays in that browser; after configuration, the same screens store it in Supabase.
+The browser interface includes a task composer, reusable brand and template library, structured flyer checks, and model-usage activity. Supabase Auth protects the workspace, while server-only routes store library and activity data in Supabase.
 
 The Connections screen reports readiness for Gemini, Groq, OpenRouter, and Supabase without exposing credentials. Missing cloud keys are skipped safely and the router advances to the next configured cloud provider.
 
@@ -27,11 +27,15 @@ Model IDs live only in `config/models.ts` and environment variables. A task rema
 
 1. Install dependencies with `npm install`.
 2. Copy `.env.example` to `.env.local` and add provider keys.
-3. Run `npm run test:providers`; all configured providers should answer.
-4. Run the Supabase migration in `supabase/migrations/0001_initial.sql` and add its URL and secret key (`sb_secret_...`). Legacy service-role keys are also supported.
-5. Start locally with `npm run dev`.
+3. Add the Supabase project URL, publishable key (`sb_publishable_...`), secret key (`sb_secret_...`), and the comma-separated `LEETIM_ALLOWED_EMAILS` allowlist.
+4. Create each allowed account under Supabase **Authentication → Users**. Leetim deliberately has no public sign-up route.
+5. Run `npm run test:providers`; all configured providers should answer.
+6. Apply the migrations in `supabase/migrations/`.
+7. Start locally with `npm run dev`.
 
-Provider keys are read only by server code. Do not put secrets in variables prefixed with `NEXT_PUBLIC_`.
+For Vercel, add the same variables to the Vercel project and redeploy. Supabase Edge Function Secrets are a separate environment and do not configure Next.js routes running on Vercel.
+
+Provider keys and the Supabase secret key are read only by server code. Do not put secrets in variables prefixed with `NEXT_PUBLIC_`; only the Supabase URL and publishable key are intended for the browser.
 
 Flyer output is parsed as JSON and checked against its selected template. Product name, price, link, and phone must exactly match the selected brand kit, and blocked words trigger one automatic repair attempt before the draft is flagged for review.
 

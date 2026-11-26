@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { requireApiUser } from "@/lib/auth";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireApiUser(request);
+  if ("response" in auth) return auth.response;
   const supabase = getSupabaseAdmin();
   if (!supabase) return NextResponse.json({ connected: false, runs: [], usage: [] });
   const today = new Date().toISOString().slice(0, 10);

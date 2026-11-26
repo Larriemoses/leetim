@@ -19,7 +19,7 @@ const suggestions: { task: TaskName; title: string; prompt: string }[] = [
   { task: "complex_code", title: "Work through code", prompt: "Help me debug or build the following:" },
 ];
 
-export function TaskHub() {
+export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onSignOut: () => Promise<void> }) {
   const [view, setView] = useState<View>("chat");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [task, setTask] = useState<TaskName>("email_draft");
@@ -123,7 +123,7 @@ export function TaskHub() {
       <button className="new-chat" onClick={newChat} type="button"><span>＋</span> New chat</button>
       <div className="sidebar-section"><p>Workspace</p><button className={view === "chat" ? "side-link active" : "side-link"} onClick={() => { setView("chat"); setSidebarOpen(false); }} type="button"><span className="side-icon">◯</span>Current chat</button><button className={view === "library" ? "side-link active" : "side-link"} onClick={() => { setView("library"); setSidebarOpen(false); }} type="button"><span className="side-icon">◇</span>Brand library</button><button className={view === "activity" ? "side-link active" : "side-link"} onClick={() => { setView("activity"); setSidebarOpen(false); }} type="button"><span className="side-icon">▥</span>Activity</button><button className={view === "connections" ? "side-link active" : "side-link"} onClick={() => { setView("connections"); setSidebarOpen(false); }} type="button"><span className="side-icon">⌁</span>Connections</button></div>
       <div className="sidebar-section recent"><p>Task modes</p>{tasks.slice(0, 6).map(([key, item]) => <button className={task === key && view === "chat" ? "side-link active" : "side-link"} key={key} onClick={() => { setTask(key); setView("chat"); setSidebarOpen(false); }} type="button">{item.label}</button>)}</div>
-      <div className="sidebar-foot"><div><span className="status-dot" /><strong>Approval mode</strong></div><small>Nothing sends without you</small></div>
+      <div className="sidebar-foot"><div><span className="status-dot" /><strong>Approval mode</strong></div><small>Nothing sends without you</small><div className="account-row"><span title={accountEmail}>{accountEmail}</span><button onClick={() => void onSignOut()} type="button">Sign out</button></div></div>
     </aside>
 
     <section className="main-pane">

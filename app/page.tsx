@@ -1,3 +1,3 @@
-import { TaskHub } from "@/components/task-hub";
+import { AuthGate } from "@/components/auth-gate";
 
-export default function Home() { return <TaskHub />; }
+export default function Home() { return <AuthGate />; }

@@ -4,6 +4,7 @@ import { buildPrompt } from "@/lib/prompts";
 import { routeCompletion } from "@/lib/router";
 import { isTaskName, taskConfig } from "@/lib/tasks";
 import { validateFlyerOutput } from "@/lib/output-validation";
+import { requireApiUser } from "@/lib/auth";
 
 const requestSchema = z.object({
   task: z.string(),
@@ -13,6 +14,8 @@ const requestSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const auth = await requireApiUser(request);
+  if ("response" in auth) return auth.response;
   try {
     const body = requestSchema.parse(await request.json());
     if (!isTaskName(body.task)) return NextResponse.json({ error: "Unknown task type" }, { status: 400 });

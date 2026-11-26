@@ -2,13 +2,16 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { brandKitSchema, templateSchema } from "@/lib/library";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { requireApiUser } from "@/lib/auth";
 
 const writeSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("brand"), value: brandKitSchema }),
   z.object({ type: z.literal("template"), value: templateSchema }),
 ]);
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireApiUser(request);
+  if ("response" in auth) return auth.response;
   const supabase = getSupabaseAdmin();
   if (!supabase) return NextResponse.json({ connected: false, brands: [], templates: [] });
   const [brandsResult, templatesResult] = await Promise.all([
@@ -24,6 +27,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireApiUser(request);
+  if ("response" in auth) return auth.response;
   const supabase = getSupabaseAdmin();
   if (!supabase) return NextResponse.json({ error: "Supabase is not configured" }, { status: 503 });
   try {

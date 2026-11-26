@@ -30,6 +30,9 @@ button { color:inherit; }
 .sidebar-foot { margin-top:auto; padding:12px 10px 4px; border-top:1px solid var(--line); }
 .sidebar-foot>div { display:flex; align-items:center; gap:8px; font-size:13px; }
 .sidebar-foot small { display:block; margin:5px 0 0 16px; color:var(--muted); font-size:12px; }
+.account-row { min-width:0; margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
+.account-row span { min-width:0; overflow:hidden; color:var(--muted); font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+.account-row button { margin-left:auto; padding:4px 0 4px 8px; border:0; background:transparent; color:var(--text); font-size:11px; cursor:pointer; }
 .status-dot { width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 9px rgba(21,199,131,.5); }
 .main-pane { min-width:0; display:flex; flex-direction:column; height:100vh; background:var(--surface); }
 .chat-header { flex:0 0 58px; display:flex; align-items:center; gap:12px; padding:0 20px; border-bottom:1px solid var(--line); background:rgba(10,10,11,.88); backdrop-filter:blur(16px); }
@@ -135,6 +138,25 @@ button { color:inherit; }
 .connection-note strong { font-size:13px; }.connection-note p { margin:6px 0 0; color:var(--muted); font-size:12px; line-height:1.55; }
 .connection-note code { color:var(--blue); }
 .scrim { display:none; }
+.auth-page { min-height:100vh; display:grid; place-items:center; padding:24px; background:radial-gradient(circle at 50% 18%,rgba(53,184,238,.055),transparent 32%),var(--bg); }
+.auth-card { width:min(420px,100%); padding:38px; border:1px solid var(--line); border-radius:16px; background:rgba(18,18,21,.9); box-shadow:0 28px 80px rgba(0,0,0,.48); animation:riseIn .45s ease-out both; }
+.auth-brand { display:flex; align-items:center; gap:3px; margin-bottom:30px; font-family:Inter,ui-sans-serif,sans-serif; font-size:30px; font-weight:550; letter-spacing:-.08em; }
+.auth-brand i { width:22px; display:grid; gap:3px; font-style:normal; }
+.auth-brand b { display:block; height:3px; border-radius:1px; }
+.auth-brand b:nth-child(1) { background:var(--red); box-shadow:0 0 9px rgba(255,90,97,.35); }.auth-brand b:nth-child(2) { background:var(--blue); box-shadow:0 0 9px rgba(53,184,238,.35); }.auth-brand b:nth-child(3) { background:var(--green); box-shadow:0 0 9px rgba(21,199,131,.35); }
+.auth-kicker { margin:0 0 10px!important; color:var(--green)!important; font-size:11px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; }
+.auth-card h1 { margin:0; font-size:32px; font-weight:500; letter-spacing:-.05em; }
+.auth-card>p { margin:10px 0 26px; color:var(--muted); line-height:1.55; }
+.auth-card form { display:grid; gap:15px; }
+.auth-card label { display:grid; gap:7px; color:var(--muted); font-size:12px; font-weight:650; }
+.auth-card input { width:100%; padding:12px; border:1px solid var(--line); border-radius:8px; background:var(--soft); color:var(--text); outline:none; }
+.auth-card input:focus { border-color:var(--line-bright); box-shadow:0 0 0 3px rgba(53,184,238,.07); }
+.auth-card form button { margin-top:5px; padding:12px; border:0; border-radius:8px; color:#09090a; background:var(--text); font-weight:750; cursor:pointer; }
+.auth-card form button:disabled { opacity:.5; cursor:wait; }
+.auth-card>small { display:block; margin-top:22px; color:#686b71; text-align:center; font-size:11px; }
+.auth-error { padding:10px 12px; border:1px solid rgba(255,105,111,.22); border-radius:7px; color:var(--danger); background:rgba(255,105,111,.07); font-size:12px; line-height:1.4; }
+.auth-loading { min-height:100vh; display:flex; align-items:center; justify-content:center; gap:5px; background:var(--bg); }
+.auth-loading span { width:6px; height:6px; border-radius:50%; background:var(--muted); animation:pulse 1.2s infinite; }.auth-loading span:nth-child(2){animation-delay:.16s}.auth-loading span:nth-child(3){animation-delay:.32s}
 @keyframes appIn { from{opacity:0} to{opacity:1} }
 @keyframes riseIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
 @keyframes messageIn { from{opacity:0;transform:translateY(7px) scale(.995)} to{opacity:1;transform:translateY(0) scale(1)} }
