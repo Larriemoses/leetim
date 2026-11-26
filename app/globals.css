@@ -105,7 +105,7 @@ button { color:inherit; }
 .message-meta { display:flex; flex-wrap:wrap; gap:7px; margin-top:12px; }
 .message-meta span { padding:4px 7px; border:1px solid var(--line); border-radius:5px; color:var(--muted); background:var(--raised); font-size:11px; }
 .generated-image { width:min(100%,680px); margin:14px 0 0; overflow:hidden; border:1px solid var(--line); border-radius:13px; background:var(--raised); }
-.generated-image img { width:100%; display:block; aspect-ratio:1/1; object-fit:cover; background:#08080a; }
+.generated-image img { width:100%; height:auto; display:block; object-fit:contain; background:#08080a; }
 .generated-image figcaption { overflow:hidden; padding:9px 11px; color:var(--muted); font-size:10px; line-height:1.4; text-overflow:ellipsis; white-space:nowrap; }
 .generated-image.missing { display:flex; align-items:center; gap:9px; padding:18px; color:var(--muted); font-size:12px; }
 .generated-image.missing svg { flex:0 0 18px; }
@@ -140,7 +140,7 @@ button { color:inherit; }
 .context-popover small { color:var(--muted); line-height:1.4; }
 .route-control { display:flex; align-items:center; gap:5px; padding-left:8px; border-left:1px solid var(--line); color:var(--muted); font-size:10px; text-transform:uppercase; letter-spacing:.05em; }
 .route-control>svg { width:15px; height:15px; color:var(--blue); }
-.route-control select { max-width:135px; padding:6px 23px 6px 7px; border:1px solid var(--line); border-radius:7px; background:var(--soft); color:var(--text); font-size:11px; text-transform:none; letter-spacing:0; outline:none; }
+.route-control select { max-width:190px; padding:6px 23px 6px 7px; border:1px solid var(--line); border-radius:7px; background:var(--soft); color:var(--text); font-size:11px; text-transform:none; letter-spacing:0; outline:none; }
 .route-control select:focus { border-color:var(--line-bright); }
 .model-policy { padding:4px 7px; border-radius:6px; font-size:9px; white-space:nowrap; }
 .model-policy.auto { color:var(--green); background:rgba(21,199,131,.08); }.model-policy.exact { color:var(--blue); background:rgba(53,184,238,.08); }

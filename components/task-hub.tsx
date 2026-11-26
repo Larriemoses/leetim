@@ -10,7 +10,7 @@ import { loadGeneratedImage, saveGeneratedImage, type StoredImage } from "@/lib/
 
 type View = "chat" | "library" | "activity" | "connections" | "settings";
 type Workload = "light" | "standard" | "heavy" | "technical";
-type ModelChoice = "auto" | "gemini" | "gemini-light" | "groq-heavy" | "groq-light" | "openrouter-free";
+type ModelChoice = "auto" | "gemini" | "gemini-light" | "groq-heavy" | "groq-light" | "openrouter-free" | "image-accurate" | "image-fast" | "image-draft" | "image-design";
 type Profile = { displayName: string; role: string; avatar: string; customInstructions: string; concise: boolean };
 type Result = { content: string; provider: string; model: string; tier: string; workload: Workload | "image"; fallbackUsed: boolean; durationMs: number; tokens: number };
 type Message = { id: string; role: "user" | "assistant"; content: string; result?: Result; image?: StoredImage; error?: boolean };
@@ -166,11 +166,12 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     setMessages((current) => [...current, userMessage]);
     setRequest(""); setLoading(true);
     try {
-      const imageRequest = isImageGenerationRequest(prompt);
+      const selectedImageModel = modelChoice.startsWith("image-");
+      const imageRequest = selectedImageModel || isImageGenerationRequest(prompt);
       const response = await fetch(imageRequest ? "/api/image" : "/api/run", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: imageRequest
-          ? JSON.stringify({ prompt })
+          ? JSON.stringify({ prompt, modelChoice: selectedImageModel ? modelChoice : "auto" })
           : JSON.stringify({ request: prompt, modelChoice, allowFallback, brandKit: selectedBrand ? JSON.stringify(selectedBrand) : undefined, customInstructions: profile.customInstructions || undefined, concise: profile.concise, history: messages.filter((message) => !message.error).slice(-20).map(({ role, content }) => ({ role, content })) }),
       });
       const payload = await response.json();
@@ -242,8 +243,8 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
             <textarea aria-label="Message" placeholder="Message Leetim…" value={request} onChange={(event) => setRequest(event.target.value)} onKeyDown={handleComposerKey} rows={2} />
             <div className="composer-toolbar">
               <details className="context-menu"><summary><Icon name="paperclip" /> Context</summary><div className="context-popover"><label>Brand<select value={brandId} onChange={(event) => setBrandId(event.target.value)}><option value="">No brand kit</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label><small>{selectedBrand ? `${selectedBrand.name} will be sent with this message.` : "No saved context selected."}</small></div></details>
-              <label className="route-control model-picker"><Icon name="sparkles" /><span>Model</span><select aria-label="Choose AI model" value={modelChoice} onChange={(event) => setModelChoice(event.target.value as ModelChoice)}><option value="auto">Auto</option><option value="gemini">Gemini 3.8</option><option value="gemini-light">Gemini 3.5 Lite</option><option value="groq-heavy">Groq 120B</option><option value="groq-light">Groq 20B</option><option value="openrouter-free">OpenRouter</option></select></label>
-              <span className={modelChoice === "auto" ? "model-policy auto" : "model-policy exact"}>{modelChoice === "auto" ? "Smart fallback" : "Exact model"}</span>
+              <label className="route-control model-picker"><Icon name="sparkles" /><span>Model</span><select aria-label="Choose AI model" value={modelChoice} onChange={(event) => setModelChoice(event.target.value as ModelChoice)}><option value="auto">Auto · Recommended</option><optgroup label="Text models"><option value="gemini">Gemini 3.8 Flash</option><option value="gemini-light">Gemini 3.5 Flash Lite</option><option value="groq-heavy">Groq GPT-OSS 120B</option><option value="groq-light">Groq GPT-OSS 20B</option><option value="openrouter-free">OpenRouter Free</option></optgroup><optgroup label="Image models"><option value="image-accurate">FLUX.2 Klein 9B · Accurate</option><option value="image-fast">FLUX.2 Klein 4B · Fast</option><option value="image-design">Leonardo Lucid · Design & text</option><option value="image-draft">FLUX.1 Schnell · Draft</option></optgroup></select></label>
+              <span className={modelChoice === "auto" ? "model-policy auto" : "model-policy exact"}>{modelChoice === "auto" ? "Smart fallback" : modelChoice.startsWith("image-") ? "Image model" : "Exact model"}</span>
               <span className="auto-effort"><Icon name="gauge" /> Auto effort</span>
               <button className="send-button" disabled={loading || request.trim().length < 3} type="submit" aria-label="Send message"><Icon name="arrow-up" /></button>
             </div>
@@ -282,7 +283,7 @@ function FormattedContent({ content }: { content: string }) {
 
 function GeneratedImage({ image }: { image: StoredImage }) {
   if (!image.src) return <div className="generated-image missing"><Icon name="image" /><span>This image is not available in this browser.</span></div>;
-  return <figure className="generated-image"><Image alt={image.alt} height={1024} src={image.src} unoptimized width={1024} /><figcaption>{image.alt}</figcaption></figure>;
+  return <figure className="generated-image"><Image alt={image.alt} height={768} src={image.src} unoptimized width={1024} /><figcaption>{image.alt}</figcaption></figure>;
 }
 
 function MessageActions({ content, id, image }: { content: string; id: string; image?: StoredImage }) {

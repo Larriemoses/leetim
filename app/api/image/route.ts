@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/lib/auth";
+import { resolveImageModel } from "@/config/image-models";
 
 export const runtime = "nodejs";
 
 const requestSchema = z.object({
   prompt: z.string().trim().min(3).max(2_048),
+  modelChoice: z.enum(["auto", "image-accurate", "image-fast", "image-draft", "image-design"]).default("auto"),
 });
 
 const responseSchema = z.object({
@@ -19,17 +21,27 @@ export async function POST(request: Request) {
   if ("response" in auth) return auth.response;
 
   try {
-    const { prompt } = requestSchema.parse(await request.json());
+    const { prompt, modelChoice } = requestSchema.parse(await request.json());
     const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
     const token = process.env.CLOUDFLARE_AI_TOKEN;
-    const model = process.env.CLOUDFLARE_IMAGE_MODEL ?? "@cf/black-forest-labs/flux-1-schnell";
+    const target = resolveImageModel(modelChoice);
+    const model = target.id;
     if (!accountId || !token) throw new Error("Cloudflare image generation is not configured.");
 
     const startedAt = Date.now();
+    const precisePrompt = `Follow this description precisely. Include every requested element, preserve the requested count, placement, colours, and style, and do not add unrelated subjects.\n\n${prompt}`;
+    const form = new FormData();
+    form.append("prompt", precisePrompt);
+    form.append("width", "1024");
+    form.append("height", "768");
+    form.append("guidance", "5");
+    const jsonBody = model.includes("lucid-origin")
+      ? { prompt: precisePrompt, guidance: 7, width: 1024, height: 768, num_steps: 24 }
+      : { prompt: precisePrompt, steps: 4 };
     const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt, steps: 4 }),
+      headers: target.transport === "multipart" ? { Authorization: `Bearer ${token}` } : { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: target.transport === "multipart" ? form : JSON.stringify(jsonBody),
       signal: AbortSignal.timeout(55_000),
     });
     const payload = responseSchema.safeParse(await response.json());
