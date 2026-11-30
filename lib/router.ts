@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import { providers, selectableModels, tiers, type ModelChoiceId, type ModelTarget, type TierName, type WorkloadName } from "@/config/models";
 import { getSupabaseAdmin } from "@/lib/supabase";
 
-type CompletionInput = { tier: TierName; workload?: WorkloadName; modelChoice?: ModelChoiceId; allowFallback?: boolean; system: string; user: string; temperature: number; task: string };
+type CompletionInput = { tier: TierName; workload?: WorkloadName; modelChoice?: ModelChoiceId; allowFallback?: boolean; system: string; user: string; temperature: number; task: string; onStatus?: (message: string) => void };
 export type RoutedCompletion = { content: string; provider: ModelTarget["provider"]; model: string; tier: TierName; workload: WorkloadName; fallbackUsed: boolean; tokens: number; durationMs: number };
 export type CompletionCaller = (target: ModelTarget, input: CompletionInput) => Promise<{ content: string; tokens: number }>;
 
@@ -67,6 +67,7 @@ export async function routeCompletion(input: CompletionInput, caller: Completion
     if ((restingUntil.get(key) ?? 0) > Date.now()) continue;
     const started = Date.now();
     try {
+      input.onStatus?.(`${index ? "Trying the next available provider" : "Contacting the selected provider"} · ${target.provider}`);
       const answer = await caller(target, input);
       const result: RoutedCompletion = { ...answer, provider: target.provider, model: target.model, tier: input.tier, workload: input.workload ?? input.tier, fallbackUsed: index > 0, durationMs: Date.now() - started };
       await logRun(result, input.task);
@@ -75,6 +76,7 @@ export async function routeCompletion(input: CompletionInput, caller: Completion
       if (!shouldFallback(error)) throw error;
       restingUntil.set(key, Date.now() + 60_000);
       failures.push(`${key}: ${error instanceof Error ? error.message : "request failed"}`);
+      if (!selected) input.onStatus?.(`${target.provider} is unavailable · preparing fallback`);
     }
   }
   if (selected) throw new Error(`${selected.label} is unavailable right now. Choose Auto to let Leetim use another healthy model, or try this model again shortly.`);

@@ -23,6 +23,12 @@ describe("model router", () => {
     expect(calls).toBe(2);
   });
 
+  it("reports real provider activity while routing", async () => {
+    const statuses: string[] = [];
+    await routeCompletion({ tier: "light", task: "general_chat", system: "rules", user: "hello", temperature: 0.2, onStatus: (message) => statuses.push(message) }, async () => ({ content: "hello", tokens: 2 }));
+    expect(statuses[0]).toContain("Contacting the selected provider");
+  });
+
   it("falls back after a provider 503 capacity error", async () => {
     let calls = 0;
     const caller: CompletionCaller = async () => {

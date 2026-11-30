@@ -21,6 +21,7 @@ type Usage = { provider: string; model: string; requests: number; tokens: number
 type Connection = { id: string; label: string; configured: boolean; detail: string; kind: "tool" | "model" | "data"; available: boolean };
 type Workspace = { id: string; name: string; kind: string };
 type AttachedDocument = { id: string; title: string; excerpt: string; chunks: number };
+type KnowledgeAsset = { id: string; title: string; asset_type: "note" | "prompt" | "skill" | "link" | "image"; content: string; status: "draft" | "approved" | "archived"; updated_at: string };
 
 const libraryKey = "ai-task-hub-library-v1";
 const profileKey = "leetim-profile-v1";
@@ -32,6 +33,11 @@ const suggestions = [
   { title: "Write something", prompt: "Help me write the following in a clear, natural voice:" },
   { title: "Analyse information", prompt: "Analyse the following and surface the most important insights:" },
   { title: "Solve a technical problem", prompt: "Help me solve this technical problem step by step:" },
+];
+const slashCommands = [
+  { command: "/research", label: "Research the live web", text: "Research this using current sources and cite the evidence: " },
+  { command: "/concise", label: "Give a concise answer", text: "Answer concisely: " },
+  { command: "/technical", label: "Solve a technical task", text: "Solve this technical task with implementation details: " },
 ];
 
 async function hydrateImages(messages: Message[]) {
@@ -68,17 +74,23 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   const [usage, setUsage] = useState<Usage[]>([]);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(false);
+  const [activityStatus, setActivityStatus] = useState("");
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspaceId, setWorkspaceId] = useState("");
   const [attachments, setAttachments] = useState<AttachedDocument[]>([]);
   const [attachmentStatus, setAttachmentStatus] = useState("");
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
+  const [knowledgeAssets, setKnowledgeAssets] = useState<KnowledgeAsset[]>([]);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const contextMenuRef = useRef<HTMLDetailsElement>(null);
   const conversationRef = useRef<HTMLDivElement>(null);
   const selectedBrand = brands.find((brand) => brand.id === brandId);
+  const mentionMatch = request.match(/(?:^|\s)@([^@\n]*)$/);
+  const mentionOptions = mentionMatch ? knowledgeAssets.filter((asset) => asset.status === "approved" && asset.title.toLowerCase().includes(mentionMatch[1].trim().toLowerCase())).slice(0, 6) : [];
+  const commandOptions = request.startsWith("/") && !request.includes(" ") ? slashCommands.filter((item) => item.command.startsWith(request.toLowerCase())) : [];
 
   const loadDashboard = useCallback(async () => {
     const response = await authenticatedFetch("/api/dashboard");
@@ -86,6 +98,14 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     const data = await response.json();
     setRuns(data.runs ?? []); setUsage(data.usage ?? []);
   }, []);
+
+  const loadKnowledge = useCallback(async (targetWorkspaceId: string) => {
+    if (!targetWorkspaceId) { setKnowledgeAssets([]); return; }
+    const response = await authenticatedFetch(`/api/knowledge?workspaceId=${encodeURIComponent(targetWorkspaceId)}`);
+    if (response.ok) setKnowledgeAssets((await response.json()).assets ?? []);
+  }, []);
+
+  useEffect(() => { void loadKnowledge(workspaceId); }, [loadKnowledge, workspaceId]);
 
   useEffect(() => {
     async function loadInitialData() {
@@ -183,6 +203,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     const files = Array.from(event.target.files ?? []).slice(0, Math.max(0, 5 - attachments.length));
     event.target.value = "";
     if (!files.length) return;
+    if (contextMenuRef.current) contextMenuRef.current.open = false;
     if (!workspaceId) { setAttachmentStatus("Knowledge storage setup is pending. Apply the Supabase knowledge migration first."); return; }
     setAttachmentStatus(`Uploading ${files.length} file${files.length === 1 ? "" : "s"}…`);
     const uploaded: AttachedDocument[] = [];
@@ -195,6 +216,12 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     }
     setAttachments((current) => [...current, ...uploaded].slice(0, 5));
     setAttachmentStatus(`${uploaded.length} file${uploaded.length === 1 ? "" : "s"} ready`);
+  }
+
+  function selectKnowledge(asset: KnowledgeAsset) {
+    const before = request.slice(0, mentionMatch?.index ?? request.length);
+    setRequest(`${before}${before && !before.endsWith(" ") ? " " : ""}@${asset.title} `);
+    setAttachments((current) => current.some((item) => item.id === asset.id) ? current : [...current, { id: asset.id, title: asset.title, excerpt: asset.content, chunks: 1 }].slice(0, 5));
   }
 
   async function toggleRecording() {
@@ -224,21 +251,33 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     event?.preventDefault();
     const prompt = request.trim();
     if (prompt.length < 3 || loading) return;
+    const selectedImageModel = modelChoice.startsWith("image-");
+    const imageRequest = selectedImageModel || isImageGenerationRequest(prompt);
     const userMessage: Message = { id: crypto.randomUUID(), role: "user", content: prompt };
     if (messages.length === 0) setChatTitle(prompt.length > 42 ? `${prompt.slice(0, 42).trim()}…` : prompt);
     setMessages((current) => [...current, userMessage]);
-    setRequest(""); setLoading(true);
+    setRequest(""); setLoading(true); setActivityStatus(imageRequest ? "Creating your image" : "Analysing your request");
     try {
-      const selectedImageModel = modelChoice.startsWith("image-");
-      const imageRequest = selectedImageModel || isImageGenerationRequest(prompt);
       const response = await authenticatedFetch(imageRequest ? "/api/image" : "/api/run", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", ...(imageRequest ? {} : { Accept: "application/x-ndjson" }) },
         body: imageRequest
           ? JSON.stringify({ prompt, modelChoice: selectedImageModel ? modelChoice : "auto" })
-          : JSON.stringify({ request: prompt, modelChoice, allowFallback, brandKit: selectedBrand ? JSON.stringify(selectedBrand) : undefined, customInstructions: profile.customInstructions || undefined, concise: profile.concise, webResearch: profile.webResearch, attachments: attachments.map(({ title, excerpt }) => ({ title, excerpt })), history: messages.filter((message) => !message.error).slice(-20).map(({ role, content }) => ({ role, content })) }),
+          : JSON.stringify({ request: prompt, modelChoice, allowFallback, customInstructions: profile.customInstructions || undefined, concise: profile.concise, webResearch: profile.webResearch, attachments: attachments.map(({ title, excerpt }) => ({ title, excerpt })), history: messages.filter((message) => !message.error).slice(-20).map(({ role, content }) => ({ role, content })) }),
       });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error ?? "Task failed");
+      if (!response.ok) { const payload = await response.json(); throw new Error(payload.error ?? "Task failed"); }
+      let payload;
+      if (imageRequest) payload = await response.json();
+      else {
+        const reader = response.body?.getReader(); if (!reader) throw new Error("Live response stream is unavailable");
+        const decoder = new TextDecoder(); let buffer = ""; let finalResult: Result | undefined;
+        while (true) {
+          const { done, value } = await reader.read(); buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+          const lines = buffer.split("\n"); buffer = lines.pop() ?? "";
+          for (const line of lines) if (line.trim()) { const event = JSON.parse(line); if (event.type === "status") setActivityStatus(event.message); if (event.type === "error") throw new Error(event.error); if (event.type === "result") finalResult = event.result; }
+          if (done) break;
+        }
+        if (!finalResult) throw new Error("The response ended before completion"); payload = finalResult;
+      }
       const assistantId = crypto.randomUUID();
       const image = payload.image ? { id: assistantId, alt: payload.image.alt, mimeType: payload.image.mimeType, src: payload.image.dataUrl } : undefined;
       if (image?.src) {
@@ -249,7 +288,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
       void loadDashboard();
     } catch (caught) {
       setMessages((current) => [...current, { id: crypto.randomUUID(), role: "assistant", content: caught instanceof Error ? caught.message : "Task failed", error: true }]);
-    } finally { setLoading(false); }
+    } finally { setLoading(false); setActivityStatus(""); }
   }
 
   function handleComposerKey(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -283,7 +322,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     <aside className={sidebarOpen ? "sidebar open" : "sidebar"}>
       <div className="sidebar-head"><LeetimLogo /><button className="sidebar-close icon-button" onClick={() => setSidebarOpen(false)} type="button" aria-label="Close sidebar"><Icon name="close" /></button></div>
       <button className="new-chat" onClick={newChat} type="button"><Icon name="plus" /> New chat</button>
-      <div className="sidebar-section"><p>Workspace</p><NavButton active={view === "chat"} icon="chat" label="Current chat" onClick={() => { setView("chat"); setSidebarOpen(false); }} /><NavButton active={view === "library"} icon="library" label="Brand library" onClick={() => { setView("library"); setSidebarOpen(false); }} /><NavButton active={view === "activity"} icon="activity" label="Activity" onClick={() => { setView("activity"); setSidebarOpen(false); }} /><NavButton active={view === "connections"} icon="link" label="Connections" onClick={() => { setView("connections"); setSidebarOpen(false); }} /></div>
+      <div className="sidebar-section"><p>Workspace</p><NavButton active={view === "chat"} icon="chat" label="Current chat" onClick={() => { setView("chat"); setSidebarOpen(false); }} /><NavButton active={view === "library"} icon="library" label="Knowledge" onClick={() => { setView("library"); setSidebarOpen(false); }} /><NavButton active={view === "activity"} icon="activity" label="Activity" onClick={() => { setView("activity"); setSidebarOpen(false); }} /><NavButton active={view === "connections"} icon="link" label="Connections" onClick={() => { setView("connections"); setSidebarOpen(false); }} /></div>
       <div className="sidebar-section recent"><p>Recent chats</p><div className="chat-history">{chats.length ? chats.slice(0, 10).map((chat) => <button className={chat.id === currentChatId ? "history-item active" : "history-item"} key={chat.id} onClick={() => void openChat(chat)} title={chat.title} type="button"><Icon name="history" /><span>{chat.title}</span></button>) : <small>Your conversations will appear here.</small>}</div></div>
       <div className="sidebar-foot"><div className="approval-row"><span className="status-dot" /><div><strong>Approval mode</strong><small>Nothing sends without you</small></div></div><button className={view === "settings" ? "profile-button active" : "profile-button"} onClick={() => { setView("settings"); setSidebarOpen(false); }} type="button"><Avatar profile={profile} /><span><strong>{profile.displayName || "Your profile"}</strong><small>{accountEmail}</small></span><Icon name="settings" /></button></div>
     </aside>
@@ -291,7 +330,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     <section className="main-pane">
       <header className="chat-header">
         <button className="menu-button icon-button" onClick={() => setSidebarOpen(true)} type="button" aria-label="Open sidebar"><Icon name="menu" /></button>
-        <div className="header-title">{view === "chat" && renamingChat ? <input autoFocus className="title-input" maxLength={80} onBlur={() => setRenamingChat(false)} onChange={(event) => setChatTitle(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Escape") setRenamingChat(false); }} value={chatTitle} /> : <strong>{view === "chat" ? chatTitle : view === "library" ? "Brand library" : view === "activity" ? "Activity" : view === "connections" ? "Connections" : "Settings"}</strong>}{view === "chat" && <span>Effort is selected automatically</span>}</div>
+        <div className="header-title">{view === "chat" && renamingChat ? <input autoFocus className="title-input" maxLength={80} onBlur={() => setRenamingChat(false)} onChange={(event) => setChatTitle(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Escape") setRenamingChat(false); }} value={chatTitle} /> : <strong>{view === "chat" ? chatTitle : view === "library" ? "Knowledge" : view === "activity" ? "Activity" : view === "connections" ? "Connections" : "Settings"}</strong>}{view === "chat" && <span>Effort is selected automatically</span>}</div>
         {view === "chat" && <button className="rename-button icon-button" onClick={() => setRenamingChat(true)} type="button" aria-label="Rename conversation"><Icon name="edit" /></button>}
         {view !== "chat" && <button className="text-button" onClick={() => setView("chat")} type="button"><Icon name="arrow-left" /> Back to chat</button>}
       </header>
@@ -299,18 +338,19 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
       {view === "chat" && <div className="chat-view">
         <div className="conversation" aria-live="polite" ref={conversationRef}>
           {messages.length === 0 ? <Welcome name={profile.displayName} onChoose={chooseSuggestion} /> : messages.map((message) => <ChatMessage key={message.id} message={message} profile={profile} />)}
-          {loading && <div className="message assistant"><div className="avatar">AI</div><div className="message-body"><div className="thinking"><i /><i /><i /></div></div></div>}
+          {loading && <div className="message assistant"><LeetimLogo compact /><div className="message-body"><div className="live-activity"><span className="activity-orbit"><i /></span><div><strong>{activityStatus || "Working on your request"}</strong><small>Live activity</small></div></div></div></div>}
         </div>
         {messages.length > 0 && <div className="chat-scroll-controls" aria-label="Conversation navigation"><button onClick={() => scrollConversation("top")} title="Go to top" type="button" aria-label="Go to top"><Icon name="chevron-up" /></button><button onClick={() => scrollConversation("bottom")} title="Go to latest message" type="button" aria-label="Go to latest message"><Icon name="chevron-down" /></button></div>}
         <div className="composer-dock">
           <form className="chat-composer" onSubmit={submit}>
             {attachments.length > 0 && <div className="attachment-list">{attachments.map((document) => <span className="attachment-chip" key={document.id}><Icon name="file" /><span><strong>{document.title}</strong><small>{document.chunks} sections</small></span><button aria-label={`Remove ${document.title}`} onClick={() => setAttachments((current) => current.filter((item) => item.id !== document.id))} type="button"><Icon name="close" /></button></span>)}</div>}
+            {(mentionOptions.length > 0 || commandOptions.length > 0) && <div className="composer-suggestions">{commandOptions.map((item) => <button key={item.command} onClick={() => setRequest(item.text)} type="button"><code>{item.command}</code><span>{item.label}</span></button>)}{mentionOptions.map((asset) => <button key={asset.id} onClick={() => selectKnowledge(asset)} type="button"><Icon name="library" /><span><strong>{asset.title}</strong><small>{asset.asset_type}</small></span></button>)}</div>}
             <textarea aria-label="Message" placeholder="Message Leetim…" value={request} onChange={(event) => setRequest(event.target.value)} onKeyDown={handleComposerKey} rows={2} />
             <div className="composer-toolbar">
               <input accept=".pdf,.docx,.md,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown" className="hidden-file-input" multiple onChange={uploadDocuments} ref={fileInputRef} type="file" />
               <button className="composer-tool" disabled={attachments.length >= 5} onClick={() => fileInputRef.current?.click()} title="Attach files" type="button"><Icon name="paperclip" /><span>Attach</span></button>
               <button className={recording ? "composer-tool recording" : "composer-tool"} disabled={transcribing} onClick={() => void toggleRecording()} title={recording ? "Stop recording" : "Record voice"} type="button"><Icon name={recording ? "stop" : "mic"} /><span>{recording ? "Stop" : transcribing ? "Transcribing…" : "Voice"}</span></button>
-              <details className="context-menu"><summary><Icon name="library" /> Context</summary><div className="context-popover"><label>Knowledge workspace<select disabled={!workspaces.length} value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)}><option value="">{workspaces.length ? "Choose workspace" : "Setup pending"}</option>{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select></label><label>Brand<select value={brandId} onChange={(event) => setBrandId(event.target.value)}><option value="">No brand kit</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label><small>{selectedBrand ? `${selectedBrand.name} will be sent with this message.` : "Files and brand context are private to this request."}</small></div></details>
+              <details className="context-menu" ref={contextMenuRef}><summary><Icon name="library" /> Context</summary><div className="context-popover"><label>Knowledge workspace<select disabled={!workspaces.length} value={workspaceId} onChange={(event) => { setWorkspaceId(event.target.value); if (contextMenuRef.current) contextMenuRef.current.open = false; }}><option value="">{workspaces.length ? "Choose workspace" : "Setup pending"}</option>{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select></label><small>Type @ to reference approved knowledge or / for a command.</small></div></details>
               <label className="route-control model-picker"><Icon name="sparkles" /><span>Model</span><select aria-label="Choose AI model" value={modelChoice} onChange={(event) => setModelChoice(event.target.value as ModelChoice)}><option value="auto">Auto · Recommended</option><optgroup label="Text models"><option value="gemini">Gemini 3.8 Flash</option><option value="gemini-light">Gemini 3.5 Flash Lite</option><option value="groq-heavy">Groq GPT-OSS 120B</option><option value="groq-light">Groq GPT-OSS 20B</option><option value="openrouter-free">OpenRouter Free</option></optgroup><optgroup label="Image models"><option value="image-accurate">FLUX.2 Klein 9B · Accurate</option><option value="image-fast">FLUX.2 Klein 4B · Fast</option><option value="image-design">Leonardo Lucid · Design & text</option><option value="image-draft">FLUX.1 Schnell · Draft</option></optgroup></select></label>
               <span className={modelChoice === "auto" ? "model-policy auto" : "model-policy exact"}>{modelChoice === "auto" ? "Smart fallback" : modelChoice.startsWith("image-") ? "Image model" : "Exact model"}</span>
               <span className="auto-effort"><Icon name="gauge" /> Auto effort</span>
@@ -321,7 +361,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
         </div>
       </div>}
 
-      {view === "library" && <LibraryView brands={brands} templates={templates} storageMode={storageMode} onSave={saveItem} />}
+      {view === "library" && <KnowledgeView assets={knowledgeAssets} onChanged={() => loadKnowledge(workspaceId)} workspaceId={workspaceId} />}
       {view === "activity" && <ActivityView runs={runs} usage={usage} connected={storageMode === "supabase"} />}
       {view === "connections" && <ConnectionsView connections={connections} />}
       {view === "settings" && <SettingsView accountEmail={accountEmail} allowFallback={allowFallback} onFallbackChange={saveFallback} onSave={saveProfile} onSignOut={onSignOut} profile={profile} />}
@@ -464,6 +504,21 @@ function Icon({ name }: { name: IconName }) {
     "suggestion-3": <><path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14" /></>,
   };
   return <svg {...common}>{paths[name]}</svg>;
+}
+
+function KnowledgeView({ assets, onChanged, workspaceId }: { assets: KnowledgeAsset[]; onChanged: () => Promise<void>; workspaceId: string }) {
+  const [status, setStatus] = useState("");
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const form = new FormData(event.currentTarget);
+    const response = await authenticatedFetch("/api/knowledge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workspaceId, title: form.get("title"), assetType: form.get("assetType"), content: form.get("content"), approved: form.get("approved") === "on" }) });
+    const payload = await response.json(); if (!response.ok) { setStatus(payload.error ?? "Unable to save"); return; }
+    event.currentTarget.reset(); setStatus("Saved to your knowledge library."); await onChanged();
+  }
+  async function setApproval(id: string, value: "approved" | "draft" | "archived") {
+    const response = await authenticatedFetch("/api/knowledge", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status: value }) });
+    if (!response.ok) { setStatus((await response.json()).error ?? "Unable to update"); return; } await onChanged();
+  }
+  return <div className="secondary-view"><div className="view-intro"><div><h1>Knowledge</h1><p>Save trusted documents, prompts, skills, notes and references. Approved items become available through @ in chat.</p></div><span>{assets.filter((item) => item.status === "approved").length} approved</span></div>{!workspaceId ? <div className="empty-card"><strong>Knowledge workspace setup is pending.</strong><p>Apply the latest Supabase migration to activate this library.</p></div> : <div className="library-layout"><div className="saved-items">{assets.length ? assets.map((asset) => <article key={asset.id}><span className="item-type">{asset.asset_type}</span><strong>{asset.title}</strong><p>{asset.content.slice(0, 150) || "No text content"}</p><small>{asset.status === "approved" ? "Available with @" : asset.status}</small><div className="knowledge-actions">{asset.status !== "approved" && <button onClick={() => void setApproval(asset.id, "approved")} type="button">Approve</button>}{asset.status === "approved" && <button onClick={() => void setApproval(asset.id, "draft")} type="button">Unapprove</button>}<button onClick={() => void setApproval(asset.id, "archived")} type="button">Archive</button></div></article>) : <div className="empty-card"><strong>Your library is empty.</strong><p>Add a note, reusable prompt, skill, link, or image description.</p></div>}</div><div className="editor-card"><h2>Add knowledge</h2><form onSubmit={create}><div className="form-grid"><label>Title<input name="title" required /></label><label>Type<select name="assetType"><option value="note">Note</option><option value="prompt">Prompt</option><option value="skill">Skill</option><option value="link">Link</option><option value="image">Image reference</option></select></label></div><label>Content<textarea name="content" placeholder="Add the facts, instructions, prompt, URL, or image description Leetim should remember." required rows={8} /></label><label className="approval-check"><input name="approved" type="checkbox" /> Approve for immediate use in chat</label><button className="primary-button" type="submit">Save knowledge</button>{status && <p className="success">{status}</p>}</form></div></div>}</div>;
 }
 
 function LibraryView({ brands, templates, storageMode, onSave }: { brands: BrandKit[]; templates: ContentTemplate[]; storageMode: "local" | "supabase"; onSave: (type: "brand" | "template", value: BrandKit | ContentTemplate) => Promise<void> }) {
