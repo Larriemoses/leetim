@@ -16,6 +16,11 @@ export async function POST(request: Request) {
     if (!(file instanceof File) || !workspaceId) return NextResponse.json({ error: "Choose a workspace and file" }, { status: 400 });
     const { data: membership } = await client.from("workspace_members").select("workspace_id").eq("workspace_id", workspaceId).maybeSingle();
     if (!membership) return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
+    const [sameDocument, sameAsset] = await Promise.all([
+      client.from("knowledge_documents").select("id").eq("workspace_id", workspaceId).ilike("title", file.name).maybeSingle(),
+      client.from("knowledge_assets").select("id").eq("workspace_id", workspaceId).ilike("title", file.name).maybeSingle(),
+    ]);
+    if (sameDocument.data || sameAsset.data) return NextResponse.json({ error: "A knowledge item with this name already exists." }, { status: 409 });
     const extracted = await extractDocument(file);
     const storagePath = `${workspaceId}/${crypto.randomUUID()}-${safeStorageName(file.name)}`;
     const uploaded = await client.storage.from("knowledge").upload(storagePath, extracted.bytes, { contentType: file.type, upsert: false });
