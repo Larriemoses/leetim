@@ -27,10 +27,15 @@
 
 ## Milestone 3 — retrieval and local privacy
 
-- [ ] Client-isolated document stores with pgvector
+- [x] Client-isolated document-store schema with pgvector and RLS
+- [x] Separate private knowledge from opt-in training examples
+- [ ] Apply and verify the knowledge-foundation migration in hosted Supabase
+- [ ] Private attachment upload and ingestion pipeline
 - [ ] One fixed Gemini embedding model per vector collection
 - [ ] Relevant chunk retrieval before Standard-tier writing
 - [ ] Optional local inference is deferred; the current product uses hosted cloud routes
+
+See `docs/KNOWLEDGE_IMPLEMENTATION_PLAN.md` for the phased implementation and safeguards.
 
 ## Current model decisions — 25 November 2026
 
