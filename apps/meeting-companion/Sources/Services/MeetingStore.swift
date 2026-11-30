@@ -1,0 +1,52 @@
+import Foundation
+
+struct MeetingStore: Sendable {
+    static var rootURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appending(path: "Leetim Meetings", directoryHint: .isDirectory)
+    }
+
+    static func makeSessionFolder(startedAt: Date) throws -> URL {
+        let year = Calendar.current.component(.year, from: startedAt)
+        let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd HH-mm-ss"
+        let folder = rootURL.appending(path: String(year), directoryHint: .isDirectory)
+            .appending(path: formatter.string(from: startedAt), directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    func loadMeetings() -> [MeetingRecord] {
+        guard let enumerator = FileManager.default.enumerator(at: Self.rootURL, includingPropertiesForKeys: nil) else { return [] }
+        return enumerator.compactMap { item in
+            guard let url = item as? URL, url.lastPathComponent == "metadata.json",
+                  let data = try? Data(contentsOf: url),
+                  let record = try? JSONDecoder().decode(MeetingRecord.self, from: data) else { return nil }
+            return record
+        }.sorted { $0.startedAt > $1.startedAt }
+    }
+
+    func save(_ meeting: MeetingRecord) {
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]; encoder.dateEncodingStrategy = .iso8601
+        try? encoder.encode(meeting).write(to: meeting.folderURL.appending(path: "metadata.json"), options: .atomic)
+    }
+
+    func writeTranscript(_ meeting: MeetingRecord) {
+        let markdown = """
+        ---
+        type: meeting
+        date: \(meeting.startedAt.formatted(.iso8601.year().month().day()))
+        source: local-recording
+        transcription_model: \(WhisperTranscriber.modelName)
+        consent_confirmed: true
+        status: unreviewed
+        ---
+
+        # \(meeting.title)
+
+        \(meeting.transcript)
+        """
+        try? markdown.write(to: meeting.folderURL.appending(path: "transcript.md"), atomically: true, encoding: .utf8)
+    }
+
+    func delete(_ meeting: MeetingRecord) { try? FileManager.default.removeItem(at: meeting.folderURL) }
+}

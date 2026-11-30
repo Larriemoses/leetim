@@ -30,3 +30,4 @@ outputs/
 node_modules/
 dist/
 .vercel/
+.build/

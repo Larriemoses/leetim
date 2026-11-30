@@ -14,11 +14,11 @@ tags:
 
 ## Objective
 
-Build a private macOS menu-bar assistant that records consented meetings, captures both system and microphone audio, produces a timestamped transcript, and sends the transcript to Leetim for summaries, decisions, action items, and searchable Knowledge.
+Build a private cross-platform assistant that records consented meetings, captures both system and microphone audio, shows a live timestamped transcript, and sends the transcript to Leetim for summaries, decisions, action items, and searchable Knowledge. macOS is the urgent first adapter; Windows and Linux follow the same shared transcript contract.
 
 ## Product boundary
 
-This is a companion desktop application, not a background feature inside the hosted Next.js page. The web product can display, search, summarize, and sync meeting records, while the signed macOS app performs privileged audio capture.
+This is a companion desktop application, not a background feature inside the hosted Next.js page. The web product can display, search, summarize, and sync meeting records, while a signed native adapter performs privileged audio capture on each operating system.
 
 ## Recommended model strategy
 
@@ -64,6 +64,20 @@ flowchart LR
   L --> K[Private Meeting Knowledge]
 ```
 
+## Cross-platform capture
+
+| Operating system | Capture technology |
+|---|---|
+| macOS | ScreenCaptureKit |
+| Windows | WASAPI loopback |
+| Linux | PipeWire, with PulseAudio fallback |
+
+The product shares transcription, timestamp reconciliation, encrypted storage, editing, summarization, and export. Only privileged audio capture changes by operating system.
+
+## Live transcript experience
+
+Audio is processed in overlapping rolling windows. The interface shows a provisional current line within seconds, then freezes it as a timestamped final segment after the overlap is reconciled. Manually corrected text is marked and never overwritten.
+
 ## Why muted speaker volume is not a blocker
 
 ScreenCaptureKit captures the meeting application's audio stream before it reaches the physical speakers. Lowering or muting Mac output volume should therefore not remove the captured system-audio stream. Microphone audio is a separate source and must be captured separately.
@@ -99,6 +113,8 @@ Use conservative signals rather than recording continuously:
 - [ ] Decisions and action-item extraction.
 - [ ] Search across past meetings.
 - [ ] Send an approved transcript into Leetim Knowledge.
+- [ ] Provisional and finalized live transcript states.
+- [ ] Crash-safe transcript checkpoints.
 
 ### Phase 3 — productization
 
@@ -108,6 +124,9 @@ Use conservative signals rather than recording continuously:
 - [ ] Local-only and cloud-accelerated modes.
 - [ ] Retention controls and secure deletion.
 - [ ] Per-workspace encryption and synchronization.
+- [ ] Windows WASAPI capture adapter.
+- [ ] Linux PipeWire capture adapter.
+- [ ] Shared Rust transcription/session core and Tauri UI.
 
 ## Storage layout
 
