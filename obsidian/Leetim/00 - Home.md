@@ -22,6 +22,7 @@ This vault records what Leetim is, why decisions were made, what has shipped, an
 - [[06 - Problems and Lessons]]
 - [[07 - Roadmap]]
 - [[08 - Analysis Dashboard]]
+- [[09 - Meeting Companion]]
 
 ## Current focus
 

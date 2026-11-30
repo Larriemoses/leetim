@@ -24,6 +24,7 @@ tags:
 - [ ] Add Gmail OAuth and approval-only draft creation.
 - [ ] Add Facebook and social connections.
 - [ ] Add multimodal Knowledge ingestion for images.
+- [ ] Build the personal macOS Meeting Companion MVP described in [[09 - Meeting Companion]].
 
 ## Later
 
