@@ -262,7 +262,18 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     if (prompt.length < 3 || loading) return;
     const selectedImageModel = modelChoice.startsWith("image-");
     const imageRequest = selectedImageModel || isImageGenerationRequest(prompt);
-    const userMessage: Message = { id: crypto.randomUUID(), role: "user", content: prompt, references: attachments.length ? attachments : undefined };
+    let activeReferences = attachments;
+    const mentionedAssets = knowledgeAssets.filter((asset) => asset.status === "approved" && prompt.toLowerCase().includes(`@${asset.title.toLowerCase()}`) && !activeReferences.some((item) => item.id === asset.id));
+    for (const asset of mentionedAssets) {
+      let reference: AttachedDocument = { id: asset.id, title: asset.title, excerpt: asset.content, chunks: 1 };
+      if (asset.asset_type === "document") {
+        const response = await authenticatedFetch(`/api/documents?id=${encodeURIComponent(asset.id)}`);
+        if (response.ok) reference = (await response.json()).document;
+      }
+      activeReferences = [...activeReferences, reference].slice(0, 5);
+    }
+    if (activeReferences !== attachments) setAttachments(activeReferences);
+    const userMessage: Message = { id: crypto.randomUUID(), role: "user", content: prompt, references: activeReferences.length ? activeReferences : undefined };
     if (messages.length === 0) setChatTitle(prompt.length > 42 ? `${prompt.slice(0, 42).trim()}…` : prompt);
     setMessages((current) => [...current, userMessage]);
     setRequest(""); setLoading(true); setActivityStatus(imageRequest ? "Creating your image" : "Analysing your request");
@@ -271,7 +282,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
         method: "POST", headers: { "Content-Type": "application/json", ...(imageRequest ? {} : { Accept: "application/x-ndjson" }) },
         body: imageRequest
           ? JSON.stringify({ prompt, modelChoice: selectedImageModel ? modelChoice : "auto" })
-          : JSON.stringify({ request: prompt, workspaceId: workspaceId || undefined, modelChoice, allowFallback, customInstructions: profile.customInstructions || undefined, concise: profile.concise, webResearch: profile.webResearch, attachments: attachments.map(({ title, excerpt }) => ({ title, excerpt: excerpt.slice(0, 20_000) })), history: messages.filter((message) => !message.error).slice(-20).map(({ role, content }) => ({ role, content })) }),
+          : JSON.stringify({ request: prompt, workspaceId: workspaceId || undefined, modelChoice, allowFallback, customInstructions: profile.customInstructions || undefined, concise: profile.concise, webResearch: profile.webResearch, attachments: activeReferences.map(({ title, excerpt }) => ({ title, excerpt: excerpt.slice(0, 20_000) })), history: messages.filter((message) => !message.error).slice(-20).map(({ role, content }) => ({ role, content })) }),
       });
       if (!response.ok) { const payload = await response.json(); throw new Error(payload.error ?? "Task failed"); }
       let payload;
