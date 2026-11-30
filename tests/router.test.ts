@@ -128,4 +128,7 @@ describe("web research detection", () => {
     expect(needsWebResearch("Help me evaluate starting businesses in Nigeria")).toBe(true);
     expect(needsWebResearch("Explain the current tax impact on this investment")).toBe(true);
   });
+  it("researches requests mentioning Google or LinkedIn lookups", () => {
+    expect(needsWebResearch("Check his name on LinkedIn or Google")).toBe(true);
+  });
 });

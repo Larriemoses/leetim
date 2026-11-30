@@ -14,7 +14,7 @@ type Workload = "light" | "standard" | "heavy" | "technical";
 type ModelChoice = "auto" | "gemini" | "gemini-light" | "groq-heavy" | "groq-light" | "openrouter-free" | "image-accurate" | "image-fast" | "image-draft" | "image-design";
 type Profile = { displayName: string; role: string; avatar: string; customInstructions: string; concise: boolean; webResearch: boolean };
 type Result = { content: string; provider: string; model: string; tier: string; workload: Workload | "image"; fallbackUsed: boolean; durationMs: number; tokens: number; research?: { used: boolean; attempted?: boolean; provider?: string; model?: string; sources?: { title: string; url: string }[] } };
-type Message = { id: string; role: "user" | "assistant"; content: string; result?: Result; image?: StoredImage; error?: boolean };
+type Message = { id: string; role: "user" | "assistant"; content: string; references?: AttachedDocument[]; result?: Result; image?: StoredImage; error?: boolean };
 type Chat = { id: string; title: string; messages: Message[]; modelChoice: ModelChoice; updatedAt: number };
 type Run = { id: number; created_at: string; task: string; tier: string; provider: string; model: string; fallback_used: boolean; duration_ms: number; tokens: number };
 type Usage = { provider: string; model: string; requests: number; tokens: number };
@@ -82,6 +82,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [knowledgeAssets, setKnowledgeAssets] = useState<KnowledgeAsset[]>([]);
+  const [previewDocument, setPreviewDocument] = useState<AttachedDocument | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -192,7 +193,9 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   }
 
   async function openChat(chat: Chat) {
-    setCurrentChatId(chat.id); setChatTitle(chat.title); setMessages(await hydrateImages(chat.messages)); setModelChoice(chat.modelChoice ?? "auto"); setView("chat"); setSidebarOpen(false);
+    const hydrated = await hydrateImages(chat.messages);
+    const latestReferences = [...hydrated].reverse().find((message) => message.references?.length)?.references ?? [];
+    setCurrentChatId(chat.id); setChatTitle(chat.title); setMessages(hydrated); setAttachments(latestReferences); setModelChoice(chat.modelChoice ?? "auto"); setView("chat"); setSidebarOpen(false);
   }
 
   function chooseSuggestion(suggestion: (typeof suggestions)[number]) {
@@ -218,10 +221,16 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     setAttachmentStatus(`${uploaded.length} file${uploaded.length === 1 ? "" : "s"} ready`);
   }
 
-  function selectKnowledge(asset: KnowledgeAsset) {
+  async function selectKnowledge(asset: KnowledgeAsset) {
     const before = request.slice(0, mentionMatch?.index ?? request.length);
     setRequest(`${before}${before && !before.endsWith(" ") ? " " : ""}@${asset.title} `);
-    setAttachments((current) => current.some((item) => item.id === asset.id) ? current : [...current, { id: asset.id, title: asset.title, excerpt: asset.content, chunks: 1 }].slice(0, 5));
+    let reference = { id: asset.id, title: asset.title, excerpt: asset.content, chunks: 1 };
+    if (asset.asset_type === "document") {
+      const response = await authenticatedFetch(`/api/documents?id=${encodeURIComponent(asset.id)}`);
+      if (!response.ok) { setAttachmentStatus((await response.json()).error ?? "Unable to open document"); return; }
+      reference = (await response.json()).document;
+    }
+    setAttachments((current) => current.some((item) => item.id === asset.id) ? current : [...current, reference].slice(0, 5));
   }
 
   async function toggleRecording() {
@@ -253,7 +262,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
     if (prompt.length < 3 || loading) return;
     const selectedImageModel = modelChoice.startsWith("image-");
     const imageRequest = selectedImageModel || isImageGenerationRequest(prompt);
-    const userMessage: Message = { id: crypto.randomUUID(), role: "user", content: prompt };
+    const userMessage: Message = { id: crypto.randomUUID(), role: "user", content: prompt, references: attachments.length ? attachments : undefined };
     if (messages.length === 0) setChatTitle(prompt.length > 42 ? `${prompt.slice(0, 42).trim()}…` : prompt);
     setMessages((current) => [...current, userMessage]);
     setRequest(""); setLoading(true); setActivityStatus(imageRequest ? "Creating your image" : "Analysing your request");
@@ -262,7 +271,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
         method: "POST", headers: { "Content-Type": "application/json", ...(imageRequest ? {} : { Accept: "application/x-ndjson" }) },
         body: imageRequest
           ? JSON.stringify({ prompt, modelChoice: selectedImageModel ? modelChoice : "auto" })
-          : JSON.stringify({ request: prompt, workspaceId: workspaceId || undefined, modelChoice, allowFallback, customInstructions: profile.customInstructions || undefined, concise: profile.concise, webResearch: profile.webResearch, attachments: attachments.map(({ title, excerpt }) => ({ title, excerpt })), history: messages.filter((message) => !message.error).slice(-20).map(({ role, content }) => ({ role, content })) }),
+          : JSON.stringify({ request: prompt, workspaceId: workspaceId || undefined, modelChoice, allowFallback, customInstructions: profile.customInstructions || undefined, concise: profile.concise, webResearch: profile.webResearch, attachments: attachments.map(({ title, excerpt }) => ({ title, excerpt: excerpt.slice(0, 20_000) })), history: messages.filter((message) => !message.error).slice(-20).map(({ role, content }) => ({ role, content })) }),
       });
       if (!response.ok) { const payload = await response.json(); throw new Error(payload.error ?? "Task failed"); }
       let payload;
@@ -284,7 +293,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
         try { await saveGeneratedImage(image.id, image.src); } catch { /* Keep it available for the current session. */ }
       }
       setMessages((current) => [...current, { id: assistantId, role: "assistant", content: payload.content, result: payload, image }]);
-      setAttachments([]); setAttachmentStatus("");
+      setAttachmentStatus("");
       void loadDashboard();
     } catch (caught) {
       setMessages((current) => [...current, { id: crypto.randomUUID(), role: "assistant", content: caught instanceof Error ? caught.message : "Task failed", error: true }]);
@@ -337,10 +346,11 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
 
       {view === "chat" && <div className="chat-view">
         <div className="conversation" aria-live="polite" ref={conversationRef}>
-          {messages.length === 0 ? <Welcome name={profile.displayName} onChoose={chooseSuggestion} /> : messages.map((message) => <ChatMessage key={message.id} message={message} profile={profile} />)}
+          {messages.length === 0 ? <Welcome name={profile.displayName} onChoose={chooseSuggestion} /> : messages.map((message) => <ChatMessage key={message.id} message={message} onPreview={setPreviewDocument} profile={profile} />)}
           {loading && <div className="message assistant"><LeetimLogo compact /><div className="message-body"><div className="live-activity"><span className="activity-orbit"><i /></span><div><strong>{activityStatus || "Working on your request"}</strong><small>Live activity</small></div></div></div></div>}
         </div>
         {messages.length > 0 && <div className="chat-scroll-controls" aria-label="Conversation navigation"><button onClick={() => scrollConversation("top")} title="Go to top" type="button" aria-label="Go to top"><Icon name="chevron-up" /></button><button onClick={() => scrollConversation("bottom")} title="Go to latest message" type="button" aria-label="Go to latest message"><Icon name="chevron-down" /></button></div>}
+        {previewDocument && <aside className="document-preview"><header><div><span>Document preview</span><strong>{previewDocument.title}</strong></div><button aria-label="Close preview" onClick={() => setPreviewDocument(null)} type="button"><Icon name="close" /></button></header><div className="document-preview-content"><pre>{previewDocument.excerpt || "No readable text is available for this item."}</pre></div></aside>}
         <div className="composer-dock">
           <form className="chat-composer" onSubmit={submit}>
             {attachments.length > 0 && <div className="attachment-list">{attachments.map((document) => <span className="attachment-chip" key={document.id}><Icon name="file" /><span><strong>{document.title}</strong><small>{document.chunks} sections</small></span><button aria-label={`Remove ${document.title}`} onClick={() => setAttachments((current) => current.filter((item) => item.id !== document.id))} type="button"><Icon name="close" /></button></span>)}</div>}
@@ -350,7 +360,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
               <input accept=".pdf,.docx,.md,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown" className="hidden-file-input" multiple onChange={uploadDocuments} ref={fileInputRef} type="file" />
               <button className="composer-tool" disabled={attachments.length >= 5} onClick={() => fileInputRef.current?.click()} title="Attach files" type="button"><Icon name="paperclip" /><span>Attach</span></button>
               <button className={recording ? "composer-tool recording" : "composer-tool"} disabled={transcribing} onClick={() => void toggleRecording()} title={recording ? "Stop recording" : "Record voice"} type="button"><Icon name={recording ? "stop" : "mic"} /><span>{recording ? "Stop" : transcribing ? "Transcribing…" : "Voice"}</span></button>
-              <details className="context-menu" ref={contextMenuRef}><summary><Icon name="library" /> Context</summary><div className="context-popover"><label>Knowledge workspace<select disabled={!workspaces.length} value={workspaceId} onChange={(event) => { setWorkspaceId(event.target.value); if (contextMenuRef.current) contextMenuRef.current.open = false; }}><option value="">{workspaces.length ? "Choose workspace" : "Setup pending"}</option>{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select></label><small>Type @ to reference approved knowledge or / for a command.</small></div></details>
+              <details className="context-menu" name="composer-menu" ref={contextMenuRef}><summary><Icon name="library" /> Context</summary><div className="context-popover"><label>Knowledge workspace<select disabled={!workspaces.length} value={workspaceId} onChange={(event) => { setWorkspaceId(event.target.value); if (contextMenuRef.current) contextMenuRef.current.open = false; }}><option value="">{workspaces.length ? "Choose workspace" : "Setup pending"}</option>{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select></label><small>Type @ to reference approved knowledge or / for a command.</small></div></details>
               <label className="route-control model-picker"><Icon name="sparkles" /><span>Model</span><select aria-label="Choose AI model" value={modelChoice} onChange={(event) => setModelChoice(event.target.value as ModelChoice)}><option value="auto">Auto · Recommended</option><optgroup label="Text models"><option value="gemini">Gemini 3.8 Flash</option><option value="gemini-light">Gemini 3.5 Flash Lite</option><option value="groq-heavy">Groq GPT-OSS 120B</option><option value="groq-light">Groq GPT-OSS 20B</option><option value="openrouter-free">OpenRouter Free</option></optgroup><optgroup label="Image models"><option value="image-accurate">FLUX.2 Klein 9B · Accurate</option><option value="image-fast">FLUX.2 Klein 4B · Fast</option><option value="image-design">Leonardo Lucid · Design & text</option><option value="image-draft">FLUX.1 Schnell · Draft</option></optgroup></select></label>
               <span className={modelChoice === "auto" ? "model-policy auto" : "model-policy exact"}>{modelChoice === "auto" ? "Smart fallback" : modelChoice.startsWith("image-") ? "Image model" : "Exact model"}</span>
               <span className="auto-effort"><Icon name="gauge" /> Auto effort</span>
@@ -373,10 +383,10 @@ function Welcome({ name, onChoose }: { name: string; onChoose: (suggestion: (typ
   return <div className="welcome"><LeetimLogo hero /><h1>{name ? `Good to see you, ${name}.` : "What are we working on?"}</h1><p>Ask anything. Leetim detects the effort needed and routes it to the right model.</p><div className="suggestions">{suggestions.map((item, index) => <button key={item.title} onClick={() => onChoose(item)} type="button"><Icon name={("suggestion-" + index) as IconName} /><span><strong>{item.title}</strong><small>{item.prompt}</small></span><Icon name="arrow-right" /></button>)}</div></div>;
 }
 
-function ChatMessage({ message, profile }: { message: Message; profile: Profile }) {
+function ChatMessage({ message, onPreview, profile }: { message: Message; onPreview: (document: AttachedDocument) => void; profile: Profile }) {
   return <div className={`message ${message.role}`}>
     {message.role === "assistant" && <LeetimLogo compact />}
-    <div className={message.error ? "message-body message-error" : "message-body"}><FormattedContent content={message.content} />{message.image && <GeneratedImage image={message.image} />}{message.result && <div className="message-meta"><span>{message.result.provider} · {message.result.model}</span><span>{message.result.workload} workload</span>{message.result.research?.used && <span className="research-badge"><Icon name="globe" /> Web researched · {message.result.research.sources?.length ?? 0} sources</span>}{message.result.research?.attempted && !message.result.research.used && <span>Research unavailable</span>}{message.result.fallbackUsed && <span>Fallback used</span>}</div>}{message.result?.research?.sources?.length ? <details className="research-sources"><summary>Sources checked</summary><ol>{message.result.research.sources.map((source) => <li key={source.url}><a href={source.url} rel="noreferrer" target="_blank">{source.title}</a></li>)}</ol></details> : null}<MessageActions content={message.content} id={message.id} image={message.image} /></div>
+    <div className={message.error ? "message-body message-error" : "message-body"}><FormattedContent content={message.content} />{message.references?.length ? <div className="message-files">{message.references.map((reference) => <button key={reference.id} onClick={() => onPreview(reference)} type="button"><Icon name="file" /><span><strong>{reference.title}</strong><small>Click to preview</small></span></button>)}</div> : null}{message.image && <GeneratedImage image={message.image} />}{message.result && <div className="message-meta"><span>{message.result.provider} · {message.result.model}</span><span>{message.result.workload} workload</span>{message.result.research?.used && <span className="research-badge"><Icon name="globe" /> Web researched · {message.result.research.sources?.length ?? 0} sources</span>}{message.result.research?.attempted && !message.result.research.used && <span>Research unavailable</span>}{message.result.fallbackUsed && <span>Fallback used</span>}</div>}{message.result?.research?.sources?.length ? <details className="research-sources"><summary>Sources checked</summary><ol>{message.result.research.sources.map((source) => <li key={source.url}><a href={source.url} rel="noreferrer" target="_blank">{source.title}</a></li>)}</ol></details> : null}<MessageActions content={message.content} id={message.id} image={message.image} /></div>
     {message.role === "user" && <Avatar profile={profile} />}
   </div>;
 }

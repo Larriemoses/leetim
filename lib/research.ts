@@ -5,7 +5,7 @@ export type ResearchResult = { brief: string; sources: ResearchSource[]; provide
 
 const liveFactTerms = /\b(today|tonight|currently|current|latest|recent|news|price|pricing|cost|rate limit|available|availability|outage|status|weather|score|schedule|standings|election|president|prime minister|ceo|law|legal|regulation|policy|version|release|deprecated|deprecation|removed|model id|api|quota|market|stock|crypto|exchange rate|holiday|celebrat(?:e|ing)|recommend(?:ation|ed)?|best)\b/i;
 const highRiskFactTerms = /\b(business(?:es)?|company|industry|competitor|market size|tax|finance|investment|medical|health|drug|diagnosis|government|economy|economic|statistics?|population|security|privacy|compliance|copyright|immigration|visa|insurance|banking)\b/i;
-const researchRequests = /\b(search|browse|research|look (?:it|this|that) up|check online|verify|fact[- ]?check|sources?|citations?|how true)\b/i;
+const researchRequests = /\b(search|browse|research|google|linkedin|internet|web|look (?:it|this|that|them|him|her) up|check (?:online|google|linkedin|the web)|verify|fact[- ]?check|sources?|citations?|how true)\b/i;
 const nonFactualWork = /^(write|rewrite|edit|draft|brainstorm|create|compose|continue|summari[sz]e|translate)\b/i;
 
 export function needsWebResearch(request: string) {

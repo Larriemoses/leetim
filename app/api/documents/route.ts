@@ -3,6 +3,20 @@ import { requireApiUser } from "@/lib/auth";
 import { extractDocument, safeStorageName } from "@/lib/document-ingestion";
 import { getSupabaseAdmin, getSupabaseUserClient } from "@/lib/supabase";
 
+export async function GET(request: Request) {
+  const auth = await requireApiUser(request); if ("response" in auth) return auth.response;
+  const client = getSupabaseUserClient(request); if (!client) return NextResponse.json({ error: "Knowledge storage is not configured" }, { status: 503 });
+  const id = new URL(request.url).searchParams.get("id");
+  if (!id) return NextResponse.json({ error: "Document id is required" }, { status: 400 });
+  const [document, sections] = await Promise.all([
+    client.from("knowledge_documents").select("id,title,mime_type,status").eq("id", id).single(),
+    client.from("knowledge_sections").select("content,section_index").eq("document_id", id).order("section_index"),
+  ]);
+  if (document.error) return NextResponse.json({ error: document.error.message }, { status: 404 });
+  if (sections.error) return NextResponse.json({ error: sections.error.message }, { status: 503 });
+  return NextResponse.json({ document: { ...document.data, excerpt: (sections.data ?? []).map((section) => section.content).join("\n\n"), chunks: sections.data?.length ?? 0 } });
+}
+
 export async function POST(request: Request) {
   const auth = await requireApiUser(request);
   if ("response" in auth) return auth.response;
