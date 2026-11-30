@@ -17,6 +17,7 @@ const requestSchema = z.object({
   concise: z.boolean().default(false),
   webResearch: z.boolean().default(true),
   history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(20_000) })).max(20).default([]),
+  attachments: z.array(z.object({ title: z.string().min(1).max(255), excerpt: z.string().max(20_000) })).max(5).default([]),
 });
 
 export async function POST(request: Request) {
@@ -33,7 +34,10 @@ export async function POST(request: Request) {
       try { research = await researchWeb(body.request); }
       catch { /* A research outage must not prevent an otherwise useful answer. */ }
     }
-    const prompt = buildPrompt({ ...body, workload, researchContext: research ? formatResearchContext(research) : undefined });
+    const attachedContext = body.attachments.length
+      ? `PRIVATE DOCUMENT EXCERPTS\n${body.attachments.map((item) => `DOCUMENT: ${item.title}\n${item.excerpt}`).join("\n\n---\n\n")}`
+      : undefined;
+    const prompt = buildPrompt({ ...body, workload, attachedContext, researchContext: research ? formatResearchContext(research) : undefined });
     const result = await routeCompletion({
       ...prompt,
       task: "general_chat",

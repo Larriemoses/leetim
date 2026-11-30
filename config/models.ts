@@ -17,6 +17,7 @@ const envSchema = z.object({
   GROQ_HEAVY_MODEL: z.string().default("openai/gpt-oss-120b"),
   GROQ_LIGHT_MODEL: z.string().default("openai/gpt-oss-20b"),
   OPENROUTER_FREE_MODEL: z.string().default("openrouter/free"),
+  GROQ_TRANSCRIPTION_MODEL: z.string().default("whisper-large-v3-turbo"),
 });
 
 export const modelEnv = envSchema.parse(process.env);
@@ -45,6 +46,7 @@ export const tiers: Record<TierName, ModelTarget[]> = {
 };
 
 export const embeddingModel = { provider: "gemini" as const, model: modelEnv.GEMINI_EMBEDDING_MODEL };
+export const transcriptionModel = modelEnv.GROQ_TRANSCRIPTION_MODEL;
 
 export const selectableModels: Record<Exclude<ModelChoiceId, "auto">, ModelTarget & { label: string }> = {
   gemini: { provider: "gemini", model: modelEnv.GEMINI_STANDARD_MODEL, label: "Gemini 3.8 Flash" },

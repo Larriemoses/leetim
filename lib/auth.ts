@@ -33,6 +33,10 @@ function readCookie(request: Request, name: string) {
   return null;
 }
 
+export function getRequestAccessToken(request: Request) {
+  return readCookie(request, accessCookie);
+}
+
 export async function getRequestUser(request: Request) {
   const client = getAuthClient();
   const token = readCookie(request, accessCookie);

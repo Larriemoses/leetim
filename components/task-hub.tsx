@@ -19,6 +19,8 @@ type Chat = { id: string; title: string; messages: Message[]; modelChoice: Model
 type Run = { id: number; created_at: string; task: string; tier: string; provider: string; model: string; fallback_used: boolean; duration_ms: number; tokens: number };
 type Usage = { provider: string; model: string; requests: number; tokens: number };
 type Connection = { id: string; label: string; configured: boolean; detail: string; kind: "tool" | "model" | "data"; available: boolean };
+type Workspace = { id: string; name: string; kind: string };
+type AttachedDocument = { id: string; title: string; excerpt: string; chunks: number };
 
 const libraryKey = "ai-task-hub-library-v1";
 const profileKey = "leetim-profile-v1";
@@ -66,6 +68,15 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   const [usage, setUsage] = useState<Usage[]>([]);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(false);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [attachments, setAttachments] = useState<AttachedDocument[]>([]);
+  const [attachmentStatus, setAttachmentStatus] = useState("");
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const conversationRef = useRef<HTMLDivElement>(null);
   const selectedBrand = brands.find((brand) => brand.id === brandId);
 
@@ -78,7 +89,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
 
   useEffect(() => {
     async function loadInitialData() {
-      const [libraryResponse, dashboardResponse, connectionsResponse] = await Promise.all([authenticatedFetch("/api/library"), authenticatedFetch("/api/dashboard"), authenticatedFetch("/api/connections")]);
+      const [libraryResponse, dashboardResponse, connectionsResponse, workspacesResponse] = await Promise.all([authenticatedFetch("/api/library"), authenticatedFetch("/api/dashboard"), authenticatedFetch("/api/connections"), authenticatedFetch("/api/workspaces")]);
       const libraryData = libraryResponse.ok ? await libraryResponse.json() : { connected: false };
       if (libraryData.connected) {
         setStorageMode("supabase");
@@ -97,6 +108,16 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
         setRuns(dashboardData.runs ?? []); setUsage(dashboardData.usage ?? []);
       }
       if (connectionsResponse.ok) setConnections((await connectionsResponse.json()).connections ?? []);
+      if (workspacesResponse.ok) {
+        const data = await workspacesResponse.json();
+        let available = data.workspaces ?? [];
+        if (!available.length) {
+          const created = await authenticatedFetch("/api/workspaces", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Personal" }) });
+          if (created.ok) available = [(await created.json()).workspace];
+        }
+        setWorkspaces(available);
+        setWorkspaceId(available[0]?.id ?? "");
+      }
       const savedProfile = window.localStorage.getItem(profileKey);
       if (savedProfile) { try { setProfile((current) => ({ ...current, ...JSON.parse(savedProfile) })); } catch { window.localStorage.removeItem(profileKey); } }
       const savedFallback = window.localStorage.getItem(fallbackKey);
@@ -147,7 +168,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   }
 
   function newChat() {
-    setCurrentChatId(crypto.randomUUID()); setMessages([]); setRequest(""); setChatTitle("New conversation"); setModelChoice("auto"); setView("chat"); setSidebarOpen(false);
+    setCurrentChatId(crypto.randomUUID()); setMessages([]); setRequest(""); setAttachments([]); setAttachmentStatus(""); setChatTitle("New conversation"); setModelChoice("auto"); setView("chat"); setSidebarOpen(false);
   }
 
   async function openChat(chat: Chat) {
@@ -156,6 +177,47 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
 
   function chooseSuggestion(suggestion: (typeof suggestions)[number]) {
     setRequest(suggestion.prompt);
+  }
+
+  async function uploadDocuments(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []).slice(0, Math.max(0, 5 - attachments.length));
+    event.target.value = "";
+    if (!files.length) return;
+    if (!workspaceId) { setAttachmentStatus("Knowledge storage setup is pending. Apply the Supabase knowledge migration first."); return; }
+    setAttachmentStatus(`Uploading ${files.length} file${files.length === 1 ? "" : "s"}…`);
+    const uploaded: AttachedDocument[] = [];
+    for (const file of files) {
+      const form = new FormData(); form.append("workspaceId", workspaceId); form.append("file", file);
+      const response = await authenticatedFetch("/api/documents", { method: "POST", body: form });
+      const payload = await response.json();
+      if (!response.ok) { setAttachmentStatus(payload.error ?? `Unable to upload ${file.name}`); return; }
+      uploaded.push(payload.document);
+    }
+    setAttachments((current) => [...current, ...uploaded].slice(0, 5));
+    setAttachmentStatus(`${uploaded.length} file${uploaded.length === 1 ? "" : "s"} ready`);
+  }
+
+  async function toggleRecording() {
+    if (recording) { mediaRecorderRef.current?.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (event) => { if (event.data.size) audioChunksRef.current.push(event.data); };
+      recorder.onstop = async () => {
+        setRecording(false); stream.getTracks().forEach((track) => track.stop()); setTranscribing(true);
+        try {
+          const audio = new File(audioChunksRef.current, "voice-message.webm", { type: recorder.mimeType || "audio/webm" });
+          const form = new FormData(); form.append("audio", audio);
+          const response = await authenticatedFetch("/api/transcribe", { method: "POST", body: form });
+          const payload = await response.json();
+          if (!response.ok) throw new Error(payload.error ?? "Unable to transcribe recording");
+          setRequest((current) => [current.trim(), payload.text].filter(Boolean).join(current.trim() ? "\n" : ""));
+        } catch (error) { setAttachmentStatus(error instanceof Error ? error.message : "Unable to transcribe recording"); }
+        finally { setTranscribing(false); }
+      };
+      mediaRecorderRef.current = recorder; recorder.start(); setRecording(true); setAttachmentStatus("");
+    } catch { setAttachmentStatus("Microphone access was not granted."); }
   }
 
   async function submit(event?: FormEvent) {
@@ -173,7 +235,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
         method: "POST", headers: { "Content-Type": "application/json" },
         body: imageRequest
           ? JSON.stringify({ prompt, modelChoice: selectedImageModel ? modelChoice : "auto" })
-          : JSON.stringify({ request: prompt, modelChoice, allowFallback, brandKit: selectedBrand ? JSON.stringify(selectedBrand) : undefined, customInstructions: profile.customInstructions || undefined, concise: profile.concise, webResearch: profile.webResearch, history: messages.filter((message) => !message.error).slice(-20).map(({ role, content }) => ({ role, content })) }),
+          : JSON.stringify({ request: prompt, modelChoice, allowFallback, brandKit: selectedBrand ? JSON.stringify(selectedBrand) : undefined, customInstructions: profile.customInstructions || undefined, concise: profile.concise, webResearch: profile.webResearch, attachments: attachments.map(({ title, excerpt }) => ({ title, excerpt })), history: messages.filter((message) => !message.error).slice(-20).map(({ role, content }) => ({ role, content })) }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Task failed");
@@ -183,6 +245,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
         try { await saveGeneratedImage(image.id, image.src); } catch { /* Keep it available for the current session. */ }
       }
       setMessages((current) => [...current, { id: assistantId, role: "assistant", content: payload.content, result: payload, image }]);
+      setAttachments([]); setAttachmentStatus("");
       void loadDashboard();
     } catch (caught) {
       setMessages((current) => [...current, { id: crypto.randomUUID(), role: "assistant", content: caught instanceof Error ? caught.message : "Task failed", error: true }]);
@@ -241,16 +304,20 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
         {messages.length > 0 && <div className="chat-scroll-controls" aria-label="Conversation navigation"><button onClick={() => scrollConversation("top")} title="Go to top" type="button" aria-label="Go to top"><Icon name="chevron-up" /></button><button onClick={() => scrollConversation("bottom")} title="Go to latest message" type="button" aria-label="Go to latest message"><Icon name="chevron-down" /></button></div>}
         <div className="composer-dock">
           <form className="chat-composer" onSubmit={submit}>
+            {attachments.length > 0 && <div className="attachment-list">{attachments.map((document) => <span className="attachment-chip" key={document.id}><Icon name="file" /><span><strong>{document.title}</strong><small>{document.chunks} sections</small></span><button aria-label={`Remove ${document.title}`} onClick={() => setAttachments((current) => current.filter((item) => item.id !== document.id))} type="button"><Icon name="close" /></button></span>)}</div>}
             <textarea aria-label="Message" placeholder="Message Leetim…" value={request} onChange={(event) => setRequest(event.target.value)} onKeyDown={handleComposerKey} rows={2} />
             <div className="composer-toolbar">
-              <details className="context-menu"><summary><Icon name="paperclip" /> Context</summary><div className="context-popover"><label>Brand<select value={brandId} onChange={(event) => setBrandId(event.target.value)}><option value="">No brand kit</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label><small>{selectedBrand ? `${selectedBrand.name} will be sent with this message.` : "No saved context selected."}</small></div></details>
+              <input accept=".pdf,.docx,.md,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown" className="hidden-file-input" multiple onChange={uploadDocuments} ref={fileInputRef} type="file" />
+              <button className="composer-tool" disabled={attachments.length >= 5} onClick={() => fileInputRef.current?.click()} title="Attach files" type="button"><Icon name="paperclip" /><span>Attach</span></button>
+              <button className={recording ? "composer-tool recording" : "composer-tool"} disabled={transcribing} onClick={() => void toggleRecording()} title={recording ? "Stop recording" : "Record voice"} type="button"><Icon name={recording ? "stop" : "mic"} /><span>{recording ? "Stop" : transcribing ? "Transcribing…" : "Voice"}</span></button>
+              <details className="context-menu"><summary><Icon name="library" /> Context</summary><div className="context-popover"><label>Knowledge workspace<select disabled={!workspaces.length} value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)}><option value="">{workspaces.length ? "Choose workspace" : "Setup pending"}</option>{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select></label><label>Brand<select value={brandId} onChange={(event) => setBrandId(event.target.value)}><option value="">No brand kit</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label><small>{selectedBrand ? `${selectedBrand.name} will be sent with this message.` : "Files and brand context are private to this request."}</small></div></details>
               <label className="route-control model-picker"><Icon name="sparkles" /><span>Model</span><select aria-label="Choose AI model" value={modelChoice} onChange={(event) => setModelChoice(event.target.value as ModelChoice)}><option value="auto">Auto · Recommended</option><optgroup label="Text models"><option value="gemini">Gemini 3.8 Flash</option><option value="gemini-light">Gemini 3.5 Flash Lite</option><option value="groq-heavy">Groq GPT-OSS 120B</option><option value="groq-light">Groq GPT-OSS 20B</option><option value="openrouter-free">OpenRouter Free</option></optgroup><optgroup label="Image models"><option value="image-accurate">FLUX.2 Klein 9B · Accurate</option><option value="image-fast">FLUX.2 Klein 4B · Fast</option><option value="image-design">Leonardo Lucid · Design & text</option><option value="image-draft">FLUX.1 Schnell · Draft</option></optgroup></select></label>
               <span className={modelChoice === "auto" ? "model-policy auto" : "model-policy exact"}>{modelChoice === "auto" ? "Smart fallback" : modelChoice.startsWith("image-") ? "Image model" : "Exact model"}</span>
               <span className="auto-effort"><Icon name="gauge" /> Auto effort</span>
               <button className="send-button" disabled={loading || request.trim().length < 3} type="submit" aria-label="Send message"><Icon name="arrow-up" /></button>
             </div>
           </form>
-          <p className="composer-note">{profile.webResearch ? "Current claims are researched and cited automatically when needed." : "Leetim can make mistakes. Review every draft before using it."}</p>
+          <p className={attachmentStatus.toLowerCase().includes("unable") || attachmentStatus.toLowerCase().includes("pending") ? "composer-note composer-alert" : "composer-note"}>{attachmentStatus || (profile.webResearch ? "Current and high-risk claims are researched and cited automatically when needed." : "Leetim can make mistakes. Review every draft before using it.")}</p>
         </div>
       </div>}
 
@@ -361,7 +428,7 @@ function LeetimLogo({ compact = false, hero = false }: { compact?: boolean; hero
   return <div className={hero ? "leetim-logo hero-logo" : "leetim-logo"} aria-label="Leetim"><span>le</span><i className="brand-bars"><b /><b /><b /></i><span>tim</span></div>;
 }
 
-type IconName = "plus" | "chat" | "history" | "library" | "activity" | "link" | "settings" | "menu" | "close" | "arrow-left" | "arrow-right" | "arrow-up" | "chevron-up" | "chevron-down" | "paperclip" | "sparkles" | "gauge" | "globe" | "shield" | "user" | "upload" | "download" | "image" | "sliders" | "logout" | "edit" | "copy" | "share" | "check" | "suggestion-0" | "suggestion-1" | "suggestion-2" | "suggestion-3";
+type IconName = "plus" | "chat" | "history" | "library" | "activity" | "link" | "settings" | "menu" | "close" | "arrow-left" | "arrow-right" | "arrow-up" | "chevron-up" | "chevron-down" | "paperclip" | "mic" | "stop" | "file" | "sparkles" | "gauge" | "globe" | "shield" | "user" | "upload" | "download" | "image" | "sliders" | "logout" | "edit" | "copy" | "share" | "check" | "suggestion-0" | "suggestion-1" | "suggestion-2" | "suggestion-3";
 
 function Icon({ name }: { name: IconName }) {
   const common = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
@@ -378,6 +445,9 @@ function Icon({ name }: { name: IconName }) {
     "arrow-left": <><path d="m15 18-6-6 6-6" /></>, "arrow-right": <><path d="m9 18 6-6-6-6" /></>, "arrow-up": <><path d="m6 12 6-6 6 6M12 6v12" /></>,
     "chevron-up": <><path d="m6 15 6-6 6 6" /></>, "chevron-down": <><path d="m6 9 6 6 6-6" /></>,
     paperclip: <><path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.6-9.6a4 4 0 0 1 5.7 5.7l-9.6 9.6a2 2 0 1 1-2.8-2.8l8.9-8.9" /></>,
+    mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" /></>,
+    stop: <><rect x="6" y="6" width="12" height="12" rx="2" /></>,
+    file: <><path d="M6 2h8l4 4v16H6z" /><path d="M14 2v5h5M9 13h6M9 17h6" /></>,
     sparkles: <><path d="m12 3 1.2 3.8L17 8l-3.8 1.2L12 13l-1.2-3.8L7 8l3.8-1.2zM19 14l.7 2.3L22 17l-2.3.7L19 20l-.7-2.3L16 17l2.3-.7z" /></>,
     gauge: <><path d="M4.9 19a9 9 0 1 1 14.2 0" /><path d="m12 13 4-4" /><circle cx="12" cy="13" r="1" /></>,
     shield: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></>,

@@ -4,6 +4,7 @@ export type ResearchSource = { title: string; url: string };
 export type ResearchResult = { brief: string; sources: ResearchSource[]; provider: "gemini" | "groq"; model: string };
 
 const liveFactTerms = /\b(today|tonight|currently|current|latest|recent|news|price|pricing|cost|rate limit|available|availability|outage|status|weather|score|schedule|standings|election|president|prime minister|ceo|law|legal|regulation|policy|version|release|deprecated|deprecation|removed|model id|api|quota|market|stock|crypto|exchange rate|holiday|celebrat(?:e|ing)|recommend(?:ation|ed)?|best)\b/i;
+const highRiskFactTerms = /\b(business(?:es)?|company|industry|competitor|market size|tax|finance|investment|medical|health|drug|diagnosis|government|economy|economic|statistics?|population|security|privacy|compliance|copyright|immigration|visa|insurance|banking)\b/i;
 const researchRequests = /\b(search|browse|research|look (?:it|this|that) up|check online|verify|fact[- ]?check|sources?|citations?|how true)\b/i;
 const nonFactualWork = /^(write|rewrite|edit|draft|brainstorm|create|compose|continue|summari[sz]e|translate)\b/i;
 
@@ -11,7 +12,7 @@ export function needsWebResearch(request: string) {
   const text = request.trim();
   if (researchRequests.test(text) || /https?:\/\//i.test(text)) return true;
   if (nonFactualWork.test(text) && !liveFactTerms.test(text)) return false;
-  return liveFactTerms.test(text);
+  return liveFactTerms.test(text) || highRiskFactTerms.test(text);
 }
 
 type GeminiGrounding = {
