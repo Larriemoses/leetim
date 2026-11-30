@@ -194,8 +194,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
 
   async function openChat(chat: Chat) {
     const hydrated = await hydrateImages(chat.messages);
-    const latestReferences = [...hydrated].reverse().find((message) => message.references?.length)?.references ?? [];
-    setCurrentChatId(chat.id); setChatTitle(chat.title); setMessages(hydrated); setAttachments(latestReferences); setModelChoice(chat.modelChoice ?? "auto"); setView("chat"); setSidebarOpen(false);
+    setCurrentChatId(chat.id); setChatTitle(chat.title); setMessages(hydrated); setAttachments([]); setAttachmentStatus(""); setModelChoice(chat.modelChoice ?? "auto"); setView("chat"); setSidebarOpen(false);
   }
 
   function chooseSuggestion(suggestion: (typeof suggestions)[number]) {
@@ -203,11 +202,12 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
   }
 
   async function uploadDocuments(event: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? []).slice(0, Math.max(0, 5 - attachments.length));
+    const files = Array.from(event.target.files ?? []).slice(0, 5);
     event.target.value = "";
     if (!files.length) return;
     if (contextMenuRef.current) contextMenuRef.current.open = false;
     if (!workspaceId) { setAttachmentStatus("Knowledge storage setup is pending. Apply the Supabase knowledge migration first."); return; }
+    setAttachments([]);
     setAttachmentStatus(`Uploading ${files.length} file${files.length === 1 ? "" : "s"}…`);
     const uploaded: AttachedDocument[] = [];
     for (const file of files) {
@@ -217,7 +217,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
       if (!response.ok) { setAttachmentStatus(payload.error ?? `Unable to upload ${file.name}`); return; }
       uploaded.push(payload.document);
     }
-    setAttachments((current) => [...current, ...uploaded].slice(0, 5));
+    setAttachments(uploaded.slice(0, 5));
     setAttachmentStatus(`${uploaded.length} file${uploaded.length === 1 ? "" : "s"} ready`);
   }
 
@@ -304,7 +304,7 @@ export function TaskHub({ accountEmail, onSignOut }: { accountEmail: string; onS
         try { await saveGeneratedImage(image.id, image.src); } catch { /* Keep it available for the current session. */ }
       }
       setMessages((current) => [...current, { id: assistantId, role: "assistant", content: payload.content, result: payload, image }]);
-      setAttachmentStatus("");
+      setAttachments([]); setAttachmentStatus("");
       void loadDashboard();
     } catch (caught) {
       setMessages((current) => [...current, { id: crypto.randomUUID(), role: "assistant", content: caught instanceof Error ? caught.message : "Task failed", error: true }]);
