@@ -14,7 +14,7 @@ struct LeetimMeetingCompanionApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        Window("Leetim Meeting Companion", id: "main") {
+        WindowGroup("Leetim Meeting Companion", id: "main") {
             MeetingLibraryView()
                 .environmentObject(appModel)
                 .frame(minWidth: 860, minHeight: 600)
