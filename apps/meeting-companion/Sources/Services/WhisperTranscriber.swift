@@ -20,16 +20,13 @@ struct WhisperTranscriber: Sendable {
     }
 
     func transcribe(audioURL: URL) async throws -> String {
-        let defaults = UserDefaults.standard
-        let binary = URL(fileURLWithPath: defaults.string(forKey: "whisperBinaryPath") ?? "")
-        let model = URL(fileURLWithPath: defaults.string(forKey: "whisperModelPath") ?? "")
-        guard FileManager.default.isExecutableFile(atPath: binary.path) else { throw TranscriptionError.binaryMissing }
-        guard FileManager.default.fileExists(atPath: model.path) else { throw TranscriptionError.modelMissing }
+        guard let binary = WhisperInstallation.binaryURL else { throw TranscriptionError.binaryMissing }
+        guard let model = WhisperInstallation.modelURL else { throw TranscriptionError.modelMissing }
 
         let wavURL = audioURL.deletingPathExtension().appendingPathExtension("wav")
         try await run("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEI16@16000", "-c", "1", audioURL.path, wavURL.path], failure: TranscriptionError.conversionFailed)
         let outputPrefix = audioURL.deletingPathExtension().appending(path: "transcript").path
-        try await run(binary.path, ["-m", model.path, "-f", wavURL.path, "-otxt", "-of", outputPrefix, "-pp"], failure: TranscriptionError.transcriptionFailed)
+        try await run(binary.path, ["-m", model.path, "-f", wavURL.path, "-l", "auto", "-otxt", "-of", outputPrefix, "-np"], failure: TranscriptionError.transcriptionFailed)
         return try String(contentsOfFile: outputPrefix + ".txt", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 

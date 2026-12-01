@@ -22,6 +22,19 @@ On first recording, macOS asks for **Screen & System Audio Recording** and **Mic
 
 Recordings are stored in `~/Documents/Leetim Meetings/` and are local by default.
 
+## Local Whisper setup
+
+```bash
+brew install whisper.cpp
+mkdir -p "$HOME/Library/Application Support/Leetim/Models"
+curl -L --fail --continue-at - \
+  -o "$HOME/Library/Application Support/Leetim/Models/ggml-large-v3-turbo-q5_0.bin" \
+  "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin"
+```
+
+The model stays outside Git. Leetim automatically checks the Homebrew binary
+and Application Support model locations; Settings can override either path.
+
 ## Current vertical slice
 
 - Menu-bar UI
@@ -31,6 +44,7 @@ Recordings are stored in `~/Documents/Leetim Meetings/` and are local by default
 - Separate microphone capture
 - Local meeting library
 - Local `whisper.cpp` transcription
+- Automatic Homebrew Whisper and local model discovery
 - Markdown transcript export
 
 ## Cross-platform product
