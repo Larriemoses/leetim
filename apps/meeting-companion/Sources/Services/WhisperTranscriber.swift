@@ -19,13 +19,17 @@ struct WhisperTranscriber: Sendable {
         }
     }
 
+    static func outputPrefix(for audioURL: URL) -> String {
+        audioURL.deletingLastPathComponent().appending(path: "transcript").path
+    }
+
     func transcribe(audioURL: URL) async throws -> String {
         guard let binary = WhisperInstallation.binaryURL else { throw TranscriptionError.binaryMissing }
         guard let model = WhisperInstallation.modelURL else { throw TranscriptionError.modelMissing }
 
         let wavURL = audioURL.deletingPathExtension().appendingPathExtension("wav")
         try await run("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEI16@16000", "-c", "1", audioURL.path, wavURL.path], failure: TranscriptionError.conversionFailed)
-        let outputPrefix = audioURL.deletingPathExtension().appending(path: "transcript").path
+        let outputPrefix = Self.outputPrefix(for: audioURL)
         try await run(binary.path, ["-m", model.path, "-f", wavURL.path, "-l", "auto", "-otxt", "-of", outputPrefix, "-np"], failure: TranscriptionError.transcriptionFailed)
         return try String(contentsOfFile: outputPrefix + ".txt", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
     }

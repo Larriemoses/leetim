@@ -67,6 +67,24 @@ final class AppModel: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([meeting.folderURL])
     }
 
+    func retryTranscription(_ meeting: MeetingRecord) {
+        Task { @MainActor in
+            var updated = meeting
+            do {
+                updated.transcriptionState = .transcribing
+                replace(updated)
+                store.save(updated)
+                updated.transcript = try await transcriber.transcribe(audioURL: updated.audioURL)
+                updated.transcriptionState = .complete
+                store.writeTranscript(updated)
+            } catch {
+                updated.transcriptionState = .failed(error.localizedDescription)
+            }
+            replace(updated)
+            store.save(updated)
+        }
+    }
+
     private func replace(_ meeting: MeetingRecord) {
         if let index = meetings.firstIndex(where: { $0.id == meeting.id }) { meetings[index] = meeting }
     }

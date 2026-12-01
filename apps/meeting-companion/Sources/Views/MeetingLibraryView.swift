@@ -30,7 +30,15 @@ struct MeetingLibraryView: View {
                     switch meeting.transcriptionState {
                     case .pending: ContentUnavailableView("Waiting to transcribe", systemImage: "clock")
                     case .transcribing: ProgressView("Transcribing locally…").frame(maxWidth: .infinity, maxHeight: .infinity)
-                    case .failed(let message): ContentUnavailableView("Transcription failed", systemImage: "exclamationmark.triangle", description: Text(message))
+                    case .failed(let message):
+                        ContentUnavailableView {
+                            Label("Transcription failed", systemImage: "exclamationmark.triangle")
+                        } description: {
+                            Text(message)
+                        } actions: {
+                            Button("Retry transcription") { app.retryTranscription(meeting) }
+                                .buttonStyle(.borderedProminent)
+                        }
                     case .complete: ScrollView { Text(meeting.transcript).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                     }
                 }.padding(24)
