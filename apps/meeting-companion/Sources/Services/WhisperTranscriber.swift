@@ -6,6 +6,7 @@ struct WhisperTranscriber: Sendable {
     enum TranscriptionError: LocalizedError {
         case binaryMissing
         case modelMissing
+        case audioPreparationFailed(String)
         case conversionFailed(String)
         case transcriptionFailed(String)
 
@@ -13,6 +14,7 @@ struct WhisperTranscriber: Sendable {
             switch self {
             case .binaryMissing: "Choose a whisper-cli executable in Settings."
             case .modelMissing: "Choose a Whisper model file in Settings."
+            case .audioPreparationFailed(let detail): "Preparing microphone and system audio failed: \(detail)"
             case .conversionFailed(let detail): "Audio conversion failed: \(detail)"
             case .transcriptionFailed(let detail): "Transcription failed: \(detail)"
             }
@@ -27,8 +29,15 @@ struct WhisperTranscriber: Sendable {
         guard let binary = WhisperInstallation.binaryURL else { throw TranscriptionError.binaryMissing }
         guard let model = WhisperInstallation.modelURL else { throw TranscriptionError.modelMissing }
 
-        let wavURL = audioURL.deletingPathExtension().appendingPathExtension("wav")
-        try await run("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEI16@16000", "-c", "1", audioURL.path, wavURL.path], failure: TranscriptionError.conversionFailed)
+        let preparedAudio: URL
+        do {
+            preparedAudio = try await AudioMixer.prepareMeetingAudio(from: audioURL)
+        } catch {
+            throw TranscriptionError.audioPreparationFailed(error.localizedDescription)
+        }
+
+        let wavURL = preparedAudio.deletingPathExtension().appendingPathExtension("wav")
+        try await run("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEI16@16000", "-c", "1", preparedAudio.path, wavURL.path], failure: TranscriptionError.conversionFailed)
         let outputPrefix = Self.outputPrefix(for: audioURL)
         try await run(binary.path, ["-m", model.path, "-f", wavURL.path, "-l", "auto", "-otxt", "-of", outputPrefix, "-np"], failure: TranscriptionError.transcriptionFailed)
         return try String(contentsOfFile: outputPrefix + ".txt", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)

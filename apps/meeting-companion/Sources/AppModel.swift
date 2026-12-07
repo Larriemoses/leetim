@@ -10,6 +10,7 @@ final class AppModel: ObservableObject {
 
     let capture = MeetingCaptureService()
     let liveTranscript = LiveTranscriptBuffer()
+    let launchAtLogin = LaunchAtLoginManager()
     let transcriber = WhisperTranscriber()
     let store = MeetingStore()
 

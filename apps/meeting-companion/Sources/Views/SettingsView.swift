@@ -1,11 +1,29 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @EnvironmentObject private var app: AppModel
     @AppStorage("whisperBinaryPath") private var binaryPath = ""
     @AppStorage("whisperModelPath") private var modelPath = ""
 
     var body: some View {
         Form {
+            Section("Availability") {
+                Toggle(
+                    "Launch Leetim when I log in",
+                    isOn: Binding(
+                        get: { app.launchAtLogin.isEnabled },
+                        set: { app.launchAtLogin.setEnabled($0) }
+                    )
+                )
+                if app.launchAtLogin.requiresApproval {
+                    Button("Approve in Login Items") { app.launchAtLogin.openLoginItemSettings() }
+                }
+                if let error = app.launchAtLogin.errorMessage {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                }
+                Text("This becomes available after Leetim is installed as a macOS application.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Local transcription") {
                 LabeledContent("Status") {
                     Label(
