@@ -9,6 +9,18 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Recording permissions") {
+                LabeledContent("Screen & system audio", value: app.capture.screenPermission.label)
+                LabeledContent("Microphone", value: app.capture.microphonePermission.label)
+                HStack {
+                    Button("Refresh status") { app.capture.refreshPermissions() }
+                    if app.capture.screenPermission == .denied || app.capture.microphonePermission == .denied {
+                        Button("Open Privacy Settings") { app.capture.openPrivacySettings() }
+                    }
+                }
+                Text("Leetim checks the system status before recording and requests each permission only once.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Availability") {
                 Toggle(
                     "Launch Leetim when I log in",

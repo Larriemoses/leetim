@@ -21,15 +21,17 @@ swift run LeetimMeetingCompanion
 ## Package for macOS
 
 ```bash
+chmod +x Scripts/create-local-signing-identity.sh
+Scripts/create-local-signing-identity.sh
 chmod +x Scripts/package-macos.sh
 Scripts/package-macos.sh
 ditto "dist/Leetim Meeting Companion.app" "/Applications/Leetim Meeting Companion.app"
 open "/Applications/Leetim Meeting Companion.app"
 ```
 
-The packaging script produces an ad-hoc signed development application. This
-is suitable for local testing. Public distribution still requires an Apple
-Developer ID signature and notarization.
+The local signing identity keeps one stable macOS privacy identity across
+development updates. It is only for the Mac that created it. Public
+distribution still requires an Apple Developer ID signature and notarization.
 
 On first recording, macOS asks for **Screen & System Audio Recording** and **Microphone** permission. Restart the app after granting Screen Recording permission.
 

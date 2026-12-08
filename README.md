@@ -1,6 +1,11 @@
 # Leetim
 
-Leetim is a general-purpose AI workspace that routes each request to an appropriate free-tier model while preserving one prompt package, one approval boundary, and one audit trail. It drafts content; it never sends email or publishes posts without a separate user approval action.
+Leetim is a private AI productivity suite with two active products:
+
+- **Leetim AI Workspace** — a browser-based assistant for open-ended chat, research, documents, image generation, knowledge retrieval and future approved actions.
+- **Leetim Meeting Companion** — a native, local-first recorder and speaker-aware transcription application for macOS, with Windows and Linux adapters planned.
+
+The AI workspace routes each request to an appropriate cloud model while preserving one prompt package, one approval boundary and one audit trail. It drafts content; it never sends email or publishes posts without a separate user approval action.
 
 The browser interface includes open-ended chat, manual or automatic model routing, automatically detected workload levels, a reusable brand library, profile preferences, and model-usage activity. Supabase Auth protects the workspace, while server-only routes store library and activity data in Supabase.
 
@@ -10,7 +15,7 @@ The Connections screen reports readiness for Gemini, Groq, OpenRouter, and Supab
 
 ```mermaid
 flowchart LR
-  UI[Next.js chat interface] --> API[Server-only chat API]
+  UI[Next.js AI workspace] --> API[Server-only chat API]
   API --> P[Prompt package\nrequest + brand kit + template]
   P --> R{Model and workload router}
   R -->|Heavy| G[Gemini Flash]
@@ -19,7 +24,22 @@ flowchart LR
   R -->|Overflow| O[OpenRouter free router]
   R --> S[(Supabase usage and runs)]
   S --> D[Dashboard]
+  MC[macOS Meeting Companion] --> W[Local whisper.cpp]
+  MC --> F[(Private local meeting files)]
+  MC -. future opt-in sync .-> S
 ```
+
+## Meeting Companion
+
+The native macOS application captures microphone and system audio only after
+explicit consent confirmation. It keeps recordings local, uses Whisper.cpp,
+supports contextual Nigerian vocabulary, timestamped microphone/meeting-audio
+turns, filler and overlap markers, copy/export actions and launch at login.
+
+Source, packaging instructions and cross-platform architecture live under
+[`apps/meeting-companion`](apps/meeting-companion). Public binary distribution
+will begin after Developer ID signing, notarization and full remote-speaker
+diarization are ready.
 
 Model IDs live only in `config/models.ts` and environment variables. Users may let Leetim choose automatically or select a specific model, with fallback either enabled or disabled. Workload levels control routing and response depth without forcing requests into hard-coded task categories. The same request and optional brand context go to every attempted model.
 
@@ -50,9 +70,12 @@ Provider keys and the Supabase secret key are read only by server code. Do not p
 - `npm test` — router behavior tests
 - `npm run lint` — static checks
 - `npm run test:providers` — live five-word response check for all providers
+- `cd apps/meeting-companion && swift test` — Meeting Companion tests
+- `cd apps/meeting-companion && Scripts/package-macos.sh` — local macOS package
 
 ## Privacy
 
 Free AI tiers may retain or use submitted content under their respective terms. Use synthetic or personal data during development, and review each provider's data policy before submitting real client documents. Incoming email is untrusted text and cannot trigger an action.
 
 See [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) for milestones and decisions.
+See [CHANGELOG.md](CHANGELOG.md) for product release history.

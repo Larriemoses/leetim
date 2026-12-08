@@ -1,8 +1,23 @@
+import AppKit
 import AVFoundation
 import CoreGraphics
 import CoreMedia
 import Foundation
 import ScreenCaptureKit
+
+enum CapturePermissionState: String, Sendable {
+    case notRequested
+    case granted
+    case denied
+
+    var label: String {
+        switch self {
+        case .notRequested: "Not requested"
+        case .granted: "Granted"
+        case .denied: "Needs attention"
+        }
+    }
+}
 
 enum MeetingCaptureError: LocalizedError {
     case consentRequired
@@ -27,6 +42,8 @@ final class MeetingCaptureService: NSObject, ObservableObject {
     @Published private(set) var isRecording = false
     @Published private(set) var startedAt: Date?
     @Published private(set) var elapsed: TimeInterval = 0
+    @Published private(set) var screenPermission: CapturePermissionState = .notRequested
+    @Published private(set) var microphonePermission: CapturePermissionState = .notRequested
 
     var onRecordingFinished: ((MeetingRecord) -> Void)?
 
@@ -37,9 +54,41 @@ final class MeetingCaptureService: NSObject, ObservableObject {
     private var timer: Timer?
     private var sessionFolder: URL?
 
+    override init() {
+        super.init()
+        refreshPermissions()
+    }
+
+    func refreshPermissions() {
+        if CGPreflightScreenCaptureAccess() {
+            screenPermission = .granted
+        } else {
+            screenPermission = UserDefaults.standard.bool(forKey: "screenCapturePermissionRequested") ? .denied : .notRequested
+        }
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized: microphonePermission = .granted
+        case .notDetermined: microphonePermission = .notRequested
+        default: microphonePermission = .denied
+        }
+    }
+
+    func openPrivacySettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
     func start() async throws {
         guard !isRecording else { return }
-        guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else { throw MeetingCaptureError.screenPermissionRequired }
+        refreshPermissions()
+        if screenPermission == .notRequested {
+            UserDefaults.standard.set(true, forKey: "screenCapturePermissionRequested")
+            guard CGRequestScreenCaptureAccess() else {
+                refreshPermissions()
+                throw MeetingCaptureError.screenPermissionRequired
+            }
+            refreshPermissions()
+        }
+        guard screenPermission == .granted else { throw MeetingCaptureError.screenPermissionRequired }
         guard await requestMicrophonePermission() else { throw MeetingCaptureError.microphonePermissionRequired }
 
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
@@ -105,11 +154,14 @@ final class MeetingCaptureService: NSObject, ObservableObject {
     }
 
     private func requestMicrophonePermission() async -> Bool {
+        let granted: Bool
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
-        case .authorized: true
-        case .notDetermined: await AVCaptureDevice.requestAccess(for: .audio)
-        default: false
+        case .authorized: granted = true
+        case .notDetermined: granted = await AVCaptureDevice.requestAccess(for: .audio)
+        default: granted = false
         }
+        refreshPermissions()
+        return granted
     }
 }
 

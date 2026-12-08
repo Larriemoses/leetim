@@ -16,6 +16,20 @@ struct MenuBarView: View {
                 Image(systemName: "lock.fill").font(.caption).foregroundStyle(.mint)
             }
             if !app.capture.isRecording {
+                if app.capture.screenPermission == .denied || app.capture.microphonePermission == .denied {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Recording permission needs attention", systemImage: "exclamationmark.shield.fill")
+                            .font(.callout.bold()).foregroundStyle(.orange)
+                        Text("Leetim will not ask repeatedly. Confirm access in System Settings, then refresh.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        HStack {
+                            Button("Open Privacy Settings") { app.capture.openPrivacySettings() }
+                            Button("Refresh") { app.capture.refreshPermissions() }
+                        }
+                    }
+                    .padding(11)
+                    .background(.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+                }
                 Toggle("Participants have been informed", isOn: $app.consentConfirmed)
                     .toggleStyle(.checkbox)
                 Button { Task { await app.startRecording() } } label: { Label("Start recording", systemImage: "record.circle") }

@@ -1,0 +1,37 @@
+# Changelog
+
+## Meeting Companion 0.2.1 — 8 December 2026
+
+### Fixed
+
+- Replaced changing ad-hoc development signatures with a persistent local
+  signing identity so macOS recording permissions survive local app updates.
+- Added explicit permission states: not requested, granted and needs attention.
+- Prevented repeated screen-recording prompts after the first request.
+- Restored meeting history after restarts by decoding ISO-8601 metadata correctly.
+- Transcribes the microphone track instead of mistaking near-silent system audio
+  for the main voice recording.
+
+### Added
+
+- Nigerian names, places and public-figure transcription context.
+- User-editable names and specialist vocabulary.
+- Timestamped `You` and `Meeting audio` turns.
+- Filler-word and interruption/overlap indicators.
+- Copy, Markdown export, plain-text export and meeting renaming.
+- Leetim-branded library, menu interface and subtle motion.
+- Installable, signed local macOS application packaging.
+
+### Known limitations
+
+- Several remote voices mixed into one meeting-audio channel are not yet
+  separated into Speaker 1, Speaker 2 and Speaker 3.
+- Contextual web verification will be opt-in after Supabase authentication is
+  available in the desktop app.
+- Public macOS binaries require Apple Developer ID signing and notarization.
+
+## AI Workspace 0.1.0
+
+- Unified chat and model routing.
+- Supabase authentication, chat history, knowledge and activity foundations.
+- Document ingestion, web research, image generation and voice input.
