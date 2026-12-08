@@ -64,6 +64,7 @@ struct WhisperTranscriber: Sendable {
                 ? $0.speaker.rawValue < $1.speaker.rawValue
                 : $0.startMilliseconds < $1.startMilliseconds
         }
+        segments = Self.removingCrossTrackEchoes(from: segments)
         Self.markOverlaps(in: &segments)
         let text = segments.map { segment in
             let overlap = segment.overlapsAnotherSpeaker ? " · overlap/interruption" : ""
@@ -117,6 +118,37 @@ struct WhisperTranscriber: Sendable {
                 segments[previous].overlapsAnotherSpeaker = true
             }
         }
+    }
+
+    static func removingCrossTrackEchoes(from segments: [TranscriptSegment]) -> [TranscriptSegment] {
+        let meetingSegments = segments.filter { $0.speaker == .meeting }
+        return segments.filter { candidate in
+            guard candidate.speaker == .you else { return true }
+            return !meetingSegments.contains { meeting in
+                temporalOverlapRatio(candidate, meeting) >= 0.45
+                    && wordContainmentSimilarity(candidate.text, meeting.text) >= 0.72
+            }
+        }
+    }
+
+    private static func temporalOverlapRatio(_ first: TranscriptSegment, _ second: TranscriptSegment) -> Double {
+        let overlap = max(0, min(first.endMilliseconds, second.endMilliseconds) - max(first.startMilliseconds, second.startMilliseconds))
+        let shorter = max(1, min(first.endMilliseconds - first.startMilliseconds, second.endMilliseconds - second.startMilliseconds))
+        return Double(overlap) / Double(shorter)
+    }
+
+    private static func wordContainmentSimilarity(_ first: String, _ second: String) -> Double {
+        let firstWords = Set(words(in: first))
+        let secondWords = Set(words(in: second))
+        guard !firstWords.isEmpty, !secondWords.isEmpty else { return 0 }
+        let shared = firstWords.intersection(secondWords).count
+        return Double(shared) / Double(min(firstWords.count, secondWords.count))
+    }
+
+    private static func words(in text: String) -> [String] {
+        text.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { $0.count > 1 }
     }
 
     private func fileSize(at url: URL) -> Int64 {

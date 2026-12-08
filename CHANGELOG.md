@@ -1,5 +1,15 @@
 # Changelog
 
+## Meeting Companion 0.2.2 — 8 December 2026
+
+### Fixed
+
+- Detects near-identical speech captured simultaneously by system audio and the
+  microphone and keeps only the cleaner system-audio turn.
+- Reserves the interruption marker for genuinely different overlapping speech.
+- Prevents a played recording or loudspeaker meeting from appearing twice as
+  both `You` and `Meeting audio`.
+
 ## Meeting Companion 0.2.1 — 8 December 2026
 
 ### Fixed
