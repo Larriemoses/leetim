@@ -7,44 +7,230 @@ struct MeetingLibraryView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(app.meetings, selection: $app.selectedMeetingID) { meeting in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(meeting.title).font(.headline)
-                    Text(meeting.startedAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
-                }.tag(meeting.id)
+            VStack(spacing: 0) {
+                HStack {
+                    LeetimWordmark()
+                    Spacer()
+                    Text("LOCAL")
+                        .font(.caption2.bold()).tracking(1.4)
+                        .foregroundStyle(.mint)
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .background(.mint.opacity(0.12), in: Capsule())
+                }
+                .padding(18)
+
+                if app.meetings.isEmpty {
+                    ContentUnavailableView("No meetings yet", systemImage: "waveform.badge.mic", description: Text("Start a recording from the menu bar."))
+                } else {
+                    List(app.meetings, selection: $app.selectedMeetingID) { meeting in
+                        MeetingRow(meeting: meeting).tag(meeting.id)
+                    }
+                    .listStyle(.sidebar)
+                }
             }
-            .navigationTitle("Meetings")
+            .background(Color(nsColor: .windowBackgroundColor))
+            .navigationSplitViewColumnWidth(min: 250, ideal: 290, max: 340)
         } detail: {
-            if let meeting = selected {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text(meeting.title).font(.largeTitle.bold())
-                            Text(meeting.startedAt.formatted(date: .long, time: .shortened)).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("Show files") { app.reveal(meeting) }
-                        Button("Delete", role: .destructive) { app.delete(meeting) }
+            ZStack {
+                LinearGradient(
+                    colors: [Color(red: 0.055, green: 0.065, blue: 0.08), Color(red: 0.09, green: 0.105, blue: 0.13)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ).ignoresSafeArea()
+
+                if let meeting = selected {
+                    MeetingDetailView(meeting: meeting)
+                        .id(meeting.id)
+                        .transition(.opacity.combined(with: .move(edge: .trailing)))
+                } else {
+                    VStack(spacing: 16) {
+                        LeetimMark(size: 54)
+                        Text("Select a meeting").font(.title2.bold())
+                        Text("Review speaker turns, copy text or export your transcript.")
+                            .foregroundStyle(.secondary)
                     }
-                    Divider()
-                    switch meeting.transcriptionState {
-                    case .pending: ContentUnavailableView("Waiting to transcribe", systemImage: "clock")
-                    case .transcribing: ProgressView("Transcribing locally…").frame(maxWidth: .infinity, maxHeight: .infinity)
-                    case .failed(let message):
-                        ContentUnavailableView {
-                            Label("Transcription failed", systemImage: "exclamationmark.triangle")
-                        } description: {
-                            Text(message)
-                        } actions: {
-                            Button("Retry transcription") { app.retryTranscription(meeting) }
-                                .buttonStyle(.borderedProminent)
-                        }
-                    case .complete: ScrollView { Text(meeting.transcript).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
-                    }
-                }.padding(24)
-            } else {
-                ContentUnavailableView("No meeting selected", systemImage: "waveform.badge.mic")
+                }
+            }
+            .animation(.easeInOut(duration: 0.24), value: app.selectedMeetingID)
+            .overlay(alignment: .top) {
+                if let notice = app.libraryNotice {
+                    Label(notice, systemImage: "checkmark.circle.fill")
+                        .font(.callout.weight(.medium))
+                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(.top, 16)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
             }
         }
+    }
+}
+
+private struct MeetingRow: View {
+    let meeting: MeetingRecord
+
+    var body: some View {
+        HStack(spacing: 11) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10).fill(.cyan.opacity(0.12))
+                Image(systemName: "waveform").foregroundStyle(.cyan)
+            }
+            .frame(width: 38, height: 38)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(meeting.title).font(.headline).lineLimit(1)
+                Text(meeting.startedAt.formatted(date: .abbreviated, time: .shortened))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 5)
+    }
+}
+
+private struct MeetingDetailView: View {
+    @EnvironmentObject private var app: AppModel
+    let meeting: MeetingRecord
+    @State private var title: String
+
+    init(meeting: MeetingRecord) {
+        self.meeting = meeting
+        _title = State(initialValue: meeting.title)
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18) {
+                header
+                transcriptContent
+            }
+            .padding(28)
+            .frame(maxWidth: 1_080)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top, spacing: 18) {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("Meeting title", text: $title)
+                        .textFieldStyle(.plain)
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        .onSubmit { app.rename(meeting, title: title) }
+                    HStack(spacing: 12) {
+                        Label(meeting.startedAt.formatted(date: .long, time: .shortened), systemImage: "calendar")
+                        Label(meeting.duration.formattedDuration, systemImage: "clock")
+                        Label("Private on this Mac", systemImage: "lock.fill")
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                LeetimMark(size: 36)
+            }
+
+            HStack(spacing: 10) {
+                Button { app.copyTranscript(meeting) } label: { Label("Copy", systemImage: "doc.on.doc") }
+                    .buttonStyle(.borderedProminent).tint(.cyan)
+                Menu {
+                    Button("Markdown document") { app.exportTranscript(meeting, asMarkdown: true) }
+                    Button("Plain text document") { app.exportTranscript(meeting, asMarkdown: false) }
+                } label: { Label("Export", systemImage: "square.and.arrow.up") }
+                .menuStyle(.borderlessButton)
+                Button { app.reveal(meeting) } label: { Label("Files", systemImage: "folder") }
+                Spacer()
+                Button(role: .destructive) { app.delete(meeting) } label: { Label("Delete", systemImage: "trash") }
+            }
+        }
+        .padding(22)
+        .background(
+            LinearGradient(colors: [.cyan.opacity(0.16), .blue.opacity(0.08), .clear], startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 22)
+        )
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.08)))
+    }
+
+    @ViewBuilder private var transcriptContent: some View {
+        switch meeting.transcriptionState {
+        case .pending:
+            statusCard("Waiting to transcribe", icon: "clock")
+        case .transcribing:
+            HStack(spacing: 14) {
+                ProgressView().controlSize(.small)
+                VStack(alignment: .leading) {
+                    Text("Building your transcript").font(.headline)
+                    Text("Recognising names, timestamps and speaker turns locally…").foregroundStyle(.secondary)
+                }
+            }
+            .padding(22).frame(maxWidth: .infinity, alignment: .leading)
+            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+        case .failed(let message):
+            VStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle).foregroundStyle(.orange)
+                Text("Transcription failed").font(.title3.bold())
+                Text(message).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button("Retry transcription") { app.retryTranscription(meeting) }.buttonStyle(.borderedProminent)
+            }
+            .padding(30).frame(maxWidth: .infinity)
+            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+        case .complete:
+            if let segments = meeting.transcriptSegments, !segments.isEmpty {
+                ForEach(segments) { segment in TranscriptTurnCard(segment: segment) }
+            } else {
+                Text(meeting.transcript)
+                    .font(.system(.body, design: .rounded)).lineSpacing(7).textSelection(.enabled)
+                    .padding(24).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+            }
+        }
+    }
+
+    private func statusCard(_ text: String, icon: String) -> some View {
+        Label(text, systemImage: icon)
+            .font(.headline).padding(28).frame(maxWidth: .infinity)
+            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+private struct TranscriptTurnCard: View {
+    let segment: TranscriptSegment
+
+    private var accent: Color { segment.speaker == .you ? .cyan : .mint }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            ZStack {
+                Circle().fill(accent.opacity(0.16))
+                Image(systemName: segment.speaker == .you ? "person.fill" : "person.2.fill").foregroundStyle(accent)
+            }
+            .frame(width: 38, height: 38)
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 8) {
+                    Text(segment.speaker.displayName).font(.headline)
+                    Text(segment.timestamp).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    if segment.overlapsAnotherSpeaker {
+                        Label("Interruption", systemImage: "arrow.triangle.branch").foregroundStyle(.orange)
+                            .font(.caption.bold())
+                    }
+                    if !segment.fillerWords.isEmpty {
+                        Text("Filler: \(segment.fillerWords.joined(separator: ", "))")
+                            .font(.caption).foregroundStyle(.purple)
+                    }
+                }
+                Text(segment.text)
+                    .font(.system(.body, design: .rounded)).lineSpacing(5).textSelection(.enabled)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(alignment: .leading) { Capsule().fill(accent).frame(width: 3).padding(.vertical, 14) }
+    }
+}
+
+private extension TimeInterval {
+    var formattedDuration: String {
+        let value = Int(self)
+        return value >= 3_600
+            ? String(format: "%d:%02d:%02d", value / 3_600, (value % 3_600) / 60, value % 60)
+            : String(format: "%d:%02d", value / 60, value % 60)
     }
 }

@@ -58,6 +58,11 @@ and Application Support model locations; Settings can override either path.
 - Local meeting library
 - Local `whisper.cpp` transcription
 - Automatic Homebrew Whisper and local model discovery
+- Nigerian names and places context with a custom vocabulary
+- Timestamped microphone and meeting-audio speaker turns
+- Filler-word and overlap/interruption indicators
+- Copy, Markdown export and plain-text export
+- Leetim-branded library and menu-bar experience
 - Markdown transcript export
 
 ## Cross-platform product

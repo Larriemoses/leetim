@@ -4,6 +4,8 @@ struct SettingsView: View {
     @EnvironmentObject private var app: AppModel
     @AppStorage("whisperBinaryPath") private var binaryPath = ""
     @AppStorage("whisperModelPath") private var modelPath = ""
+    @AppStorage("useNigerianTranscriptionContext") private var useNigerianContext = true
+    @AppStorage("transcriptionVocabulary") private var transcriptionVocabulary = ""
 
     var body: some View {
         Form {
@@ -35,6 +37,17 @@ struct SettingsView: View {
                 TextField("whisper-cli path", text: $binaryPath)
                 TextField("Whisper model path", text: $modelPath)
                 Text("Leetim automatically detects Homebrew's whisper-cli and looks for \(WhisperInstallation.modelFilename) in Library/Application Support/Leetim/Models.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Names and local context") {
+                Toggle("Improve Nigerian names and places", isOn: $useNigerianContext)
+                TextField(
+                    "Custom names, organisations or technical terms",
+                    text: $transcriptionVocabulary,
+                    axis: .vertical
+                )
+                .lineLimit(3...6)
+                Text("Separate terms with commas or new lines. Leetim uses these spellings to guide recognition without uploading the recording.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Privacy") {

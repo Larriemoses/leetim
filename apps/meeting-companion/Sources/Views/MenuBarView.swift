@@ -7,17 +7,18 @@ struct MenuBarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Image(systemName: app.capture.isRecording ? "record.circle.fill" : "waveform.badge.mic")
-                    .foregroundStyle(app.capture.isRecording ? .red : .cyan)
+                if app.capture.isRecording { RecordingPulse() } else { LeetimMark(size: 24) }
                 VStack(alignment: .leading) {
-                    Text(app.capture.isRecording ? "Recording meeting" : "Meeting Companion").font(.headline)
+                    Text(app.capture.isRecording ? "Recording meeting" : "Leetim Meeting Companion").font(.headline)
                     Text(app.capture.isRecording ? app.capture.elapsed.formattedDuration : "Private, local meeting notes").font(.caption).foregroundStyle(.secondary)
                 }
+                Spacer()
+                Image(systemName: "lock.fill").font(.caption).foregroundStyle(.mint)
             }
             if !app.capture.isRecording {
                 Toggle("Participants have been informed", isOn: $app.consentConfirmed)
                     .toggleStyle(.checkbox)
-                Button("Start recording") { Task { await app.startRecording() } }
+                Button { Task { await app.startRecording() } } label: { Label("Start recording", systemImage: "record.circle") }
                     .buttonStyle(.borderedProminent).disabled(!app.consentConfirmed)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
@@ -39,16 +40,16 @@ struct MenuBarView: View {
                 }
                 .padding(10)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-                Button("Stop and transcribe", role: .destructive) { Task { await app.stopRecording() } }
+                Button(role: .destructive) { Task { await app.stopRecording() } } label: { Label("Stop and transcribe", systemImage: "stop.fill") }
                     .buttonStyle(.borderedProminent)
             }
             if let notice = app.notice { Text(notice).font(.caption).foregroundStyle(.red) }
             Divider()
-            Button("Open meeting library") { openWindow(id: "main") }
-            SettingsLink { Text("Settings") }
-            Button("Quit Leetim") { NSApplication.shared.terminate(nil) }
+            Button { openWindow(id: "main") } label: { Label("Open meeting library", systemImage: "rectangle.stack") }
+            SettingsLink { Label("Settings", systemImage: "gearshape") }
+            Button { NSApplication.shared.terminate(nil) } label: { Label("Quit Leetim", systemImage: "power") }
         }
-        .padding(16).frame(width: 320)
+        .padding(18).frame(width: 340)
     }
 }
 

@@ -24,7 +24,7 @@ struct LeetimMeetingCompanionApp: App {
         Settings {
             SettingsView()
                 .environmentObject(appModel)
-                .frame(width: 540, height: 360)
+                .frame(width: 620, height: 560)
         }
     }
 }

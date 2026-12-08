@@ -16,11 +16,13 @@ struct MeetingStore: Sendable {
     }
 
     func loadMeetings() -> [MeetingRecord] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
         guard let enumerator = FileManager.default.enumerator(at: Self.rootURL, includingPropertiesForKeys: nil) else { return [] }
         return enumerator.compactMap { item in
             guard let url = item as? URL, url.lastPathComponent == "metadata.json",
                   let data = try? Data(contentsOf: url),
-                  let record = try? JSONDecoder().decode(MeetingRecord.self, from: data) else { return nil }
+                  let record = try? decoder.decode(MeetingRecord.self, from: data) else { return nil }
             return record
         }.sorted { $0.startedAt > $1.startedAt }
     }

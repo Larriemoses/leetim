@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import UniformTypeIdentifiers
 
 @MainActor
 final class AppModel: ObservableObject {
@@ -7,6 +8,7 @@ final class AppModel: ObservableObject {
     @Published var selectedMeetingID: UUID?
     @Published var consentConfirmed = false
     @Published var notice: String?
+    @Published var libraryNotice: String?
 
     let capture = MeetingCaptureService()
     let liveTranscript = LiveTranscriptBuffer()
@@ -26,7 +28,9 @@ final class AppModel: ObservableObject {
                 do {
                     meeting.transcriptionState = .transcribing
                     self.replace(meeting)
-                    meeting.transcript = try await self.transcriber.transcribe(audioURL: meeting.audioURL)
+                    let result = try await self.transcriber.transcribeStructured(audioURL: meeting.audioURL)
+                    meeting.transcript = result.text
+                    meeting.transcriptSegments = result.segments
                     meeting.transcriptionState = .complete
                     self.store.writeTranscript(meeting)
                 } catch {
@@ -75,7 +79,9 @@ final class AppModel: ObservableObject {
                 updated.transcriptionState = .transcribing
                 replace(updated)
                 store.save(updated)
-                updated.transcript = try await transcriber.transcribe(audioURL: updated.audioURL)
+                let result = try await transcriber.transcribeStructured(audioURL: updated.audioURL)
+                updated.transcript = result.text
+                updated.transcriptSegments = result.segments
                 updated.transcriptionState = .complete
                 store.writeTranscript(updated)
             } catch {
@@ -84,6 +90,52 @@ final class AppModel: ObservableObject {
             replace(updated)
             store.save(updated)
         }
+    }
+
+    func copyTranscript(_ meeting: MeetingRecord) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(meeting.transcript, forType: .string)
+        showLibraryNotice("Transcript copied")
+    }
+
+    func exportTranscript(_ meeting: MeetingRecord, asMarkdown: Bool) {
+        let panel = NSSavePanel()
+        panel.title = "Export transcript"
+        panel.nameFieldStringValue = sanitizedFilename(meeting.title) + (asMarkdown ? ".md" : ".txt")
+        panel.allowedContentTypes = [asMarkdown ? (UTType(filenameExtension: "md") ?? .plainText) : .plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let content = asMarkdown
+            ? "# \(meeting.title)\n\nRecorded \(meeting.startedAt.formatted(date: .long, time: .shortened))\n\n\(meeting.transcript)\n"
+            : meeting.transcript
+        do {
+            try content.write(to: url, atomically: true, encoding: .utf8)
+            showLibraryNotice("Transcript exported")
+        } catch {
+            showLibraryNotice("Export failed: \(error.localizedDescription)")
+        }
+    }
+
+    func rename(_ meeting: MeetingRecord, title: String) {
+        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        var updated = meeting
+        updated.title = clean
+        replace(updated)
+        store.save(updated)
+        store.writeTranscript(updated)
+        showLibraryNotice("Meeting renamed")
+    }
+
+    private func showLibraryNotice(_ message: String) {
+        libraryNotice = message
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            if self?.libraryNotice == message { self?.libraryNotice = nil }
+        }
+    }
+
+    private func sanitizedFilename(_ title: String) -> String {
+        title.replacingOccurrences(of: "[^A-Za-z0-9 _-]", with: "", options: .regularExpression)
     }
 
     private func replace(_ meeting: MeetingRecord) {
