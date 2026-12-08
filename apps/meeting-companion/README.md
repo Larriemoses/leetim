@@ -1,5 +1,10 @@
 # Leetim Meeting Companion
 
+> Canonical open-source repository:
+> https://github.com/Larriemoses/leetim-meeting-companion
+>
+> This directory is the Leetim monorepo integration snapshot.
+
 A consent-forward meeting recorder and local live transcriber. The macOS capture adapter is the first implementation; Windows and Linux use the same session/transcript contract with native audio adapters.
 
 ## Requirements

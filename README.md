@@ -36,10 +36,12 @@ explicit consent confirmation. It keeps recordings local, uses Whisper.cpp,
 supports contextual Nigerian vocabulary, timestamped microphone/meeting-audio
 turns, filler and overlap markers, copy/export actions and launch at login.
 
-Source, packaging instructions and cross-platform architecture live under
-[`apps/meeting-companion`](apps/meeting-companion). Public binary distribution
-will begin after Developer ID signing, notarization and full remote-speaker
-diarization are ready.
+The canonical open-source project is
+[`Larriemoses/leetim-meeting-companion`](https://github.com/Larriemoses/leetim-meeting-companion).
+The copy under [`apps/meeting-companion`](apps/meeting-companion) remains an
+integration snapshot while the products share a monorepo. Public binary
+distribution will begin after Developer ID signing, notarization and full
+remote-speaker diarization are ready.
 
 Model IDs live only in `config/models.ts` and environment variables. Users may let Leetim choose automatically or select a specific model, with fallback either enabled or disabled. Workload levels control routing and response depth without forcing requests into hard-coded task categories. The same request and optional brand context go to every attempted model.
 
