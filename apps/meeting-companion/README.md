@@ -18,6 +18,19 @@ swift test
 swift run LeetimMeetingCompanion
 ```
 
+## Package for macOS
+
+```bash
+chmod +x Scripts/package-macos.sh
+Scripts/package-macos.sh
+ditto "dist/Leetim Meeting Companion.app" "/Applications/Leetim Meeting Companion.app"
+open "/Applications/Leetim Meeting Companion.app"
+```
+
+The packaging script produces an ad-hoc signed development application. This
+is suitable for local testing. Public distribution still requires an Apple
+Developer ID signature and notarization.
+
 On first recording, macOS asks for **Screen & System Audio Recording** and **Microphone** permission. Restart the app after granting Screen Recording permission.
 
 Recordings are stored in `~/Documents/Leetim Meetings/` and are local by default.
@@ -57,6 +70,7 @@ See [CROSS_PLATFORM_ARCHITECTURE.md](CROSS_PLATFORM_ARCHITECTURE.md). The produc
 
 Live transcription uses rolling audio windows with overlap. Text first appears as a provisional line, then becomes a final timestamped segment after overlap reconciliation.
 
-## Packaging still required
+## Public distribution still required
 
-Install full Xcode, add the target's app sandbox/audio permissions, sign with an Apple Development certificate, notarize, and package as a DMG before external distribution.
+Sign with an Apple Developer ID certificate, notarize, and package as a DMG
+before distributing a release to users outside local development.
