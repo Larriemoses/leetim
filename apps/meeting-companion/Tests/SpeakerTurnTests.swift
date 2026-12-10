@@ -31,3 +31,23 @@ import Testing
     ]
     #expect(WhisperTranscriber.removingCrossTrackEchoes(from: segments).count == 2)
 }
+
+@Test func nearbyDecoderRepetitionKeepsOnlyFirstSegment() {
+    let segments = [
+        TranscriptSegment(speaker: .meeting, startMilliseconds: 10_000, endMilliseconds: 12_000, text: "That is a profound statement.", fillerWords: [], overlapsAnotherSpeaker: false),
+        TranscriptSegment(speaker: .meeting, startMilliseconds: 12_200, endMilliseconds: 14_000, text: "That is a profound statement.", fillerWords: [], overlapsAnotherSpeaker: false),
+        TranscriptSegment(speaker: .meeting, startMilliseconds: 14_200, endMilliseconds: 16_000, text: "A new idea begins here.", fillerWords: [], overlapsAnotherSpeaker: false),
+    ]
+    let cleaned = WhisperTranscriber.removingHallucinatedRepetitions(from: segments)
+    #expect(cleaned.map(\.text) == ["That is a profound statement.", "A new idea begins here."])
+}
+
+@Test func repeatedClausesInsideOneSegmentAreCollapsed() {
+    let segment = TranscriptSegment(
+        speaker: .meeting, startMilliseconds: 0, endMilliseconds: 3_000,
+        text: "of the tax collector, of the tax collector, of the tax collector, then the speaker continues",
+        fillerWords: [], overlapsAnotherSpeaker: false
+    )
+    let cleaned = WhisperTranscriber.removingHallucinatedRepetitions(from: [segment])
+    #expect(cleaned[0].text == "of the tax collector, of the tax collector, then the speaker continues")
+}

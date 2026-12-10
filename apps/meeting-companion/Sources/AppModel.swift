@@ -126,6 +126,21 @@ final class AppModel: ObservableObject {
         showLibraryNotice("Meeting renamed")
     }
 
+    func correctSegment(_ meeting: MeetingRecord, segmentID: UUID, text: String) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, var segments = meeting.transcriptSegments,
+              let index = segments.firstIndex(where: { $0.id == segmentID }) else { return }
+        var updated = meeting
+        segments[index].text = clean
+        segments[index].fillerWords = WhisperTranscriber.detectFillers(in: clean)
+        updated.transcriptSegments = segments
+        updated.transcript = WhisperTranscriber.render(segments)
+        replace(updated)
+        store.save(updated)
+        store.writeTranscript(updated)
+        showLibraryNotice("Caption corrected")
+    }
+
     private func showLibraryNotice(_ message: String) {
         libraryNotice = message
         Task { @MainActor [weak self] in

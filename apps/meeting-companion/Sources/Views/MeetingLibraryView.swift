@@ -173,7 +173,11 @@ private struct MeetingDetailView: View {
             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
         case .complete:
             if let segments = meeting.transcriptSegments, !segments.isEmpty {
-                ForEach(segments) { segment in TranscriptTurnCard(segment: segment) }
+                ForEach(segments) { segment in
+                    TranscriptTurnCard(segment: segment) { corrected in
+                        app.correctSegment(meeting, segmentID: segment.id, text: corrected)
+                    }
+                }
             } else {
                 Text(meeting.transcript)
                     .font(.system(.body, design: .rounded)).lineSpacing(7).textSelection(.enabled)
@@ -192,6 +196,9 @@ private struct MeetingDetailView: View {
 
 private struct TranscriptTurnCard: View {
     let segment: TranscriptSegment
+    let onSave: (String) -> Void
+    @State private var isEditing = false
+    @State private var draft = ""
 
     private var accent: Color { segment.speaker == .you ? .cyan : .mint }
 
@@ -214,6 +221,14 @@ private struct TranscriptTurnCard: View {
                         Text("Filler: \(segment.fillerWords.joined(separator: ", "))")
                             .font(.caption).foregroundStyle(.purple)
                     }
+                    Spacer()
+                    Button {
+                        draft = segment.text
+                        isEditing = true
+                    } label: {
+                        Label("Correct", systemImage: "pencil")
+                    }
+                    .buttonStyle(.borderless)
                 }
                 Text(segment.text)
                     .font(.system(.body, design: .rounded)).lineSpacing(5).textSelection(.enabled)
@@ -223,6 +238,26 @@ private struct TranscriptTurnCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
         .overlay(alignment: .leading) { Capsule().fill(accent).frame(width: 3).padding(.vertical, 14) }
+        .sheet(isPresented: $isEditing) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Correct caption at \(segment.timestamp)").font(.title2.bold())
+                TextEditor(text: $draft)
+                    .font(.body).frame(minHeight: 150)
+                    .padding(8).background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                Text("The original machine transcript remains in transcript.raw.txt.")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { isEditing = false }
+                    Button("Save correction") {
+                        onSave(draft)
+                        isEditing = false
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+            .padding(24).frame(width: 560)
+        }
     }
 }
 

@@ -64,14 +64,25 @@ struct WhisperTranscriber: Sendable {
                 ? $0.speaker.rawValue < $1.speaker.rawValue
                 : $0.startMilliseconds < $1.startMilliseconds
         }
+        let rawText = Self.render(segments)
+        try rawText.write(
+            to: folder.appending(path: "transcript.raw.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
         segments = Self.removingCrossTrackEchoes(from: segments)
+        segments = Self.removingHallucinatedRepetitions(from: segments)
         Self.markOverlaps(in: &segments)
-        let text = segments.map { segment in
+        let text = Self.render(segments)
+        try text.write(toFile: Self.outputPrefix(for: audioURL) + ".txt", atomically: true, encoding: .utf8)
+        return TranscriptionResult(text: text, segments: segments)
+    }
+
+    static func render(_ segments: [TranscriptSegment]) -> String {
+        segments.map { segment in
             let overlap = segment.overlapsAnotherSpeaker ? " · overlap/interruption" : ""
             return "[\(segment.timestamp)] \(segment.speaker.displayName)\(overlap)\n\(segment.text)"
         }.joined(separator: "\n\n")
-        try text.write(toFile: Self.outputPrefix(for: audioURL) + ".txt", atomically: true, encoding: .utf8)
-        return TranscriptionResult(text: text, segments: segments)
     }
 
     private func transcribeTrack(_ audioURL: URL, speaker: TranscriptSpeaker, binary: URL, model: URL) async throws -> [TranscriptSegment] {
@@ -82,7 +93,13 @@ struct WhisperTranscriber: Sendable {
             failure: TranscriptionError.conversionFailed
         )
         let outputPrefix = audioURL.deletingPathExtension().path + "-transcript"
-        var arguments = ["-m", model.path, "-f", wavURL.path, "-l", "auto", "-ojf", "-of", outputPrefix, "-np"]
+        var arguments = [
+            "-m", model.path, "-f", wavURL.path, "-l", "auto",
+            "-ojf", "-of", outputPrefix, "-np",
+            "--suppress-nst", "--no-fallback",
+            "--entropy-thold", "2.20", "--logprob-thold", "-0.80",
+            "--no-speech-thold", "0.65",
+        ]
         if let contextPrompt = TranscriptionContext.prompt() { arguments += ["--prompt", contextPrompt] }
         try await run(binary.path, arguments, failure: TranscriptionError.transcriptionFailed)
         let data = try Data(contentsOf: URL(fileURLWithPath: outputPrefix + ".json"))
@@ -129,6 +146,55 @@ struct WhisperTranscriber: Sendable {
                     && wordContainmentSimilarity(candidate.text, meeting.text) >= 0.72
             }
         }
+    }
+
+    /// Whisper can repeat a short phrase indefinitely when speech fades into noise.
+    /// Keep the first nearby occurrence while preserving legitimate repetitions that
+    /// are separated in time or spoken by another source.
+    static func removingHallucinatedRepetitions(from segments: [TranscriptSegment]) -> [TranscriptSegment] {
+        var accepted: [TranscriptSegment] = []
+        for segment in segments {
+            let cleaned = collapsingRepeatedPhrase(in: segment.text)
+            guard !cleaned.isEmpty else { continue }
+            var candidate = segment
+            candidate.text = cleaned
+            candidate.fillerWords = detectFillers(in: cleaned)
+
+            if let previous = accepted.last,
+               previous.speaker == candidate.speaker,
+               candidate.startMilliseconds - previous.endMilliseconds <= 15_000,
+               normalized(previous.text) == normalized(candidate.text) {
+                continue
+            }
+            accepted.append(candidate)
+        }
+        return accepted
+    }
+
+    private static func collapsingRepeatedPhrase(in text: String) -> String {
+        let clauses = text
+            .split(separator: ",", omittingEmptySubsequences: true)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard clauses.count >= 3 else { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var result: [String] = []
+        var previous = ""
+        var repeatCount = 0
+        for clause in clauses {
+            let key = normalized(clause)
+            if key == previous {
+                repeatCount += 1
+                if repeatCount >= 2 { continue }
+            } else {
+                previous = key
+                repeatCount = 0
+            }
+            result.append(clause)
+        }
+        return result.joined(separator: ", ")
+    }
+
+    private static func normalized(_ text: String) -> String {
+        words(in: text).joined(separator: " ")
     }
 
     private static func temporalOverlapRatio(_ first: TranscriptSegment, _ second: TranscriptSegment) -> Double {

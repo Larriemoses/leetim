@@ -68,6 +68,8 @@ and Application Support model locations; Settings can override either path.
 - Nigerian names and places context with a custom vocabulary
 - Timestamped microphone and meeting-audio speaker turns
 - Filler-word and overlap/interruption indicators
+- Conservative decoder-hallucination and repeated-phrase filtering
+- Per-caption correction with an untouched raw transcript for audit
 - Copy, Markdown export and plain-text export
 - Leetim-branded library and menu-bar experience
 - Markdown transcript export
@@ -80,7 +82,9 @@ See [CROSS_PLATFORM_ARCHITECTURE.md](CROSS_PLATFORM_ARCHITECTURE.md). The produc
 - Windows — WASAPI loopback
 - Linux — PipeWire with PulseAudio fallback
 
-Live transcription uses rolling audio windows with overlap. Text first appears as a provisional line, then becomes a final timestamped segment after overlap reconciliation.
+The UI-facing provisional/final transcript contract is implemented. Connecting it
+to rolling Whisper audio windows is the next milestone; version 0.2.3 still
+produces the authoritative transcript after recording stops.
 
 ## Public distribution still required
 

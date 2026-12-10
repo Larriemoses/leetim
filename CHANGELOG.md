@@ -1,5 +1,24 @@
 # Changelog
 
+## Meeting Companion 0.2.3 — 10 December 2026
+
+### Added
+
+- Timestamped caption correction from the meeting library.
+- `transcript.raw.txt` preserves Whisper's original output while corrected text
+  remains in the normal transcript and metadata.
+
+### Improved
+
+- Tightened Whisper entropy, log-probability and no-speech thresholds.
+- Suppresses non-speech tokens and disables temperature fallback loops.
+- Collapses nearby repeated decoder segments and runaway repeated clauses.
+
+### Known limitation
+
+- The live-caption interface is present, but rolling audio is not connected to
+  Whisper yet. Version 0.2.3 completes transcription after recording stops.
+
 ## Meeting Companion 0.2.2 — 8 December 2026
 
 ### Fixed
