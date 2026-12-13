@@ -2,6 +2,15 @@ import Foundation
 import Testing
 @testable import LeetimMeetingCompanion
 
+@Test func transcriptionDefaultsToEnglishForBusinessCalls() {
+    let suite = "TranscriptionLanguageTests-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(TranscriptionContext.language(defaults: defaults) == "en")
+    defaults.set("auto", forKey: "transcriptionLanguage")
+    #expect(TranscriptionContext.language(defaults: defaults) == "auto")
+}
+
 @Test func transcriptionContextIncludesNigerianVocabularyAndCustomTerms() {
     let suite = "TranscriptionContextTests-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!

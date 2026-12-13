@@ -1,6 +1,12 @@
 import Foundation
 
 enum TranscriptionContext {
+    static func language(defaults: UserDefaults = .standard) -> String {
+        let configured = defaults.string(forKey: "transcriptionLanguage")?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return configured?.isEmpty == false ? configured! : "en"
+    }
+
     static let builtInNigerianVocabulary = [
         "Nigeria", "Nigerian", "Abuja", "Lagos", "Owerri", "Imo State", "Anambra State",
         "Enugu State", "Abia State", "Rivers State", "Edo State", "Ogun State", "Oyo State",

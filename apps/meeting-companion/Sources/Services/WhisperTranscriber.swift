@@ -94,11 +94,11 @@ struct WhisperTranscriber: Sendable {
         )
         let outputPrefix = audioURL.deletingPathExtension().path + "-transcript"
         var arguments = [
-            "-m", model.path, "-f", wavURL.path, "-l", "auto",
+            "-m", model.path, "-f", wavURL.path, "-l", TranscriptionContext.language(),
             "-ojf", "-of", outputPrefix, "-np",
-            "--suppress-nst", "--no-fallback",
+            "--suppress-nst",
             "--entropy-thold", "2.20", "--logprob-thold", "-0.80",
-            "--no-speech-thold", "0.65",
+            "--no-speech-thold", "0.60",
         ]
         if let contextPrompt = TranscriptionContext.prompt() { arguments += ["--prompt", contextPrompt] }
         try await run(binary.path, arguments, failure: TranscriptionError.transcriptionFailed)
@@ -129,8 +129,16 @@ struct WhisperTranscriber: Sendable {
         guard segments.count > 1 else { return }
         for index in 1..<segments.count {
             let previous = index - 1
+            let overlap = max(0, min(segments[index].endMilliseconds, segments[previous].endMilliseconds)
+                - max(segments[index].startMilliseconds, segments[previous].startMilliseconds))
+            let shorterDuration = max(1, min(
+                segments[index].endMilliseconds - segments[index].startMilliseconds,
+                segments[previous].endMilliseconds - segments[previous].startMilliseconds
+            ))
             if segments[index].speaker != segments[previous].speaker,
-               segments[index].startMilliseconds < segments[previous].endMilliseconds {
+               overlap >= 350,
+               Double(overlap) / Double(shorterDuration) >= 0.20,
+               wordContainmentSimilarity(segments[index].text, segments[previous].text) < 0.55 {
                 segments[index].overlapsAnotherSpeaker = true
                 segments[previous].overlapsAnotherSpeaker = true
             }
@@ -141,10 +149,18 @@ struct WhisperTranscriber: Sendable {
         let meetingSegments = segments.filter { $0.speaker == .meeting }
         return segments.filter { candidate in
             guard candidate.speaker == .you else { return true }
-            return !meetingSegments.contains { meeting in
-                temporalOverlapRatio(candidate, meeting) >= 0.45
-                    && wordContainmentSimilarity(candidate.text, meeting.text) >= 0.72
+            let nearbyMeeting = meetingSegments.filter {
+                $0.endMilliseconds >= candidate.startMilliseconds - 1_500
+                    && $0.startMilliseconds <= candidate.endMilliseconds + 1_500
             }
+            guard !nearbyMeeting.isEmpty else { return true }
+            let combined = nearbyMeeting.map(\.text).joined(separator: " ")
+            let matchesIndividual = nearbyMeeting.contains { meeting in
+                temporalOverlapRatio(candidate, meeting) >= 0.25
+                    && wordContainmentSimilarity(candidate.text, meeting.text) >= 0.62
+            }
+            let matchesCombined = wordContainmentSimilarity(candidate.text, combined) >= 0.72
+            return !(matchesIndividual || matchesCombined)
         }
     }
 
@@ -153,19 +169,29 @@ struct WhisperTranscriber: Sendable {
     /// are separated in time or spoken by another source.
     static func removingHallucinatedRepetitions(from segments: [TranscriptSegment]) -> [TranscriptSegment] {
         var accepted: [TranscriptSegment] = []
+        var recentOccurrences: [TranscriptSpeaker: [String: [Int]]] = [:]
         for segment in segments {
             let cleaned = collapsingRepeatedPhrase(in: segment.text)
             guard !cleaned.isEmpty else { continue }
             var candidate = segment
             candidate.text = cleaned
             candidate.fillerWords = detectFillers(in: cleaned)
+            let key = normalized(cleaned)
+            let wordCount = words(in: cleaned).count
 
-            if let previous = accepted.last,
-               previous.speaker == candidate.speaker,
-               candidate.startMilliseconds - previous.endMilliseconds <= 15_000,
-               normalized(previous.text) == normalized(candidate.text) {
+            if let previous = accepted.last(where: { $0.speaker == candidate.speaker }),
+               candidate.startMilliseconds - previous.endMilliseconds <= 60_000,
+               normalized(previous.text) == key,
+               wordCount >= 4 {
                 continue
             }
+            var speakerOccurrences = recentOccurrences[candidate.speaker, default: [:]]
+            var times = speakerOccurrences[key, default: []]
+                .filter { candidate.startMilliseconds - $0 <= 12_000 }
+            if wordCount <= 3, times.count >= 2 { continue }
+            times.append(candidate.startMilliseconds)
+            speakerOccurrences[key] = times
+            recentOccurrences[candidate.speaker] = speakerOccurrences
             accepted.append(candidate)
         }
         return accepted

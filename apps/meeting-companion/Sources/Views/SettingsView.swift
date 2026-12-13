@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct SettingsView: View {
@@ -46,9 +47,29 @@ struct SettingsView: View {
                     )
                     .foregroundStyle(WhisperInstallation.isReady ? .green : .orange)
                 }
-                TextField("whisper-cli path", text: $binaryPath)
-                TextField("Whisper model path", text: $modelPath)
-                Text("Leetim automatically detects Homebrew's whisper-cli and looks for \(WhisperInstallation.modelFilename) in Library/Application Support/Leetim/Models.")
+                LabeledContent("Active model") {
+                    Text(WhisperInstallation.activeModelName)
+                        .fontWeight(.semibold)
+                        .textSelection(.enabled)
+                }
+                Picker("Installed models", selection: modelSelection) {
+                    Text("Automatic · Turbo Q5").tag("")
+                    ForEach(WhisperInstallation.installedModelURLs, id: \.path) { url in
+                        Text(modelLabel(for: url)).tag(url.path)
+                    }
+                }
+                HStack {
+                    Button("Choose model…") { chooseModel() }
+                    Button("Open Models folder") { openModelsFolder() }
+                    if !modelPath.isEmpty {
+                        Button("Use automatic model") { modelPath = "" }
+                    }
+                }
+                DisclosureGroup("Advanced paths") {
+                    TextField("whisper-cli path", text: $binaryPath)
+                    TextField("Whisper model path", text: $modelPath)
+                }
+                Text("Choose any whisper.cpp .bin model. Leetim automatically detects installed models in Library/Application Support/Leetim/Models.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Names and local context") {
@@ -68,5 +89,40 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }.padding(20)
+    }
+
+    private var modelSelection: Binding<String> {
+        Binding(
+            get: { modelPath },
+            set: { modelPath = $0 }
+        )
+    }
+
+    private func modelLabel(for url: URL) -> String {
+        let name = url.deletingPathExtension().lastPathComponent
+            .replacingOccurrences(of: "ggml-", with: "")
+        let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+        return "\(name) · \(size)"
+    }
+
+    private func chooseModel() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose a Whisper model"
+        panel.prompt = "Use Model"
+        panel.directoryURL = WhisperInstallation.modelsDirectoryURL
+        panel.allowedContentTypes = [.data]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        modelPath = url.path
+    }
+
+    private func openModelsFolder() {
+        try? FileManager.default.createDirectory(
+            at: WhisperInstallation.modelsDirectoryURL,
+            withIntermediateDirectories: true
+        )
+        NSWorkspace.shared.open(WhisperInstallation.modelsDirectoryURL)
     }
 }

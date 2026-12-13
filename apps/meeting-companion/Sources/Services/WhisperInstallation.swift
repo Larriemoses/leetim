@@ -3,10 +3,13 @@ import Foundation
 struct WhisperInstallation: Sendable {
     static let modelFilename = "ggml-large-v3-turbo-q5_0.bin"
 
-    static var defaultModelURL: URL {
+    static var modelsDirectoryURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appending(path: "Library/Application Support/Leetim/Models")
-            .appending(path: modelFilename)
+    }
+
+    static var defaultModelURL: URL {
+        modelsDirectoryURL.appending(path: modelFilename)
     }
 
     static var binaryURL: URL? {
@@ -27,4 +30,19 @@ struct WhisperInstallation: Sendable {
     }
 
     static var isReady: Bool { binaryURL != nil && modelURL != nil }
+
+    static var installedModelURLs: [URL] {
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: modelsDirectoryURL,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        return urls
+            .filter { $0.pathExtension.lowercased() == "bin" }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    static var activeModelName: String {
+        modelURL?.deletingPathExtension().lastPathComponent ?? "No model selected"
+    }
 }
