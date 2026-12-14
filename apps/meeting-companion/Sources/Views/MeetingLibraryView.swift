@@ -90,6 +90,7 @@ private struct MeetingDetailView: View {
     @EnvironmentObject private var app: AppModel
     let meeting: MeetingRecord
     @State private var title: String
+    @State private var showingRetranscriptionConfirmation = false
 
     init(meeting: MeetingRecord) {
         self.meeting = meeting
@@ -105,6 +106,16 @@ private struct MeetingDetailView: View {
             .padding(28)
             .frame(maxWidth: 1_080)
             .frame(maxWidth: .infinity)
+        }
+        .confirmationDialog(
+            "Re-transcribe this meeting?",
+            isPresented: $showingRetranscriptionConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Re-transcribe with active model") { app.retryTranscription(meeting) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Leetim will preserve a backup of the current transcript, then create a new one using \(WhisperInstallation.activeModelName).")
         }
     }
 
@@ -136,6 +147,10 @@ private struct MeetingDetailView: View {
                 } label: { Label("Export", systemImage: "square.and.arrow.up") }
                 .menuStyle(.borderlessButton)
                 Button { app.reveal(meeting) } label: { Label("Files", systemImage: "folder") }
+                Button { showingRetranscriptionConfirmation = true } label: {
+                    Label("Re-transcribe", systemImage: "arrow.clockwise")
+                }
+                .disabled(isTranscribing)
                 Spacer()
                 Button(role: .destructive) { app.delete(meeting) } label: { Label("Delete", systemImage: "trash") }
             }
@@ -146,6 +161,11 @@ private struct MeetingDetailView: View {
             in: RoundedRectangle(cornerRadius: 22)
         )
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.08)))
+    }
+
+    private var isTranscribing: Bool {
+        if case .transcribing = meeting.transcriptionState { return true }
+        return false
     }
 
     @ViewBuilder private var transcriptContent: some View {

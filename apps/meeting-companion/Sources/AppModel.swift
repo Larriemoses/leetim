@@ -76,6 +76,7 @@ final class AppModel: ObservableObject {
         Task { @MainActor in
             var updated = meeting
             do {
+                backupTranscriptBeforeRetranscription(updated)
                 updated.transcriptionState = .transcribing
                 replace(updated)
                 store.save(updated)
@@ -90,6 +91,17 @@ final class AppModel: ObservableObject {
             replace(updated)
             store.save(updated)
         }
+    }
+
+    private func backupTranscriptBeforeRetranscription(_ meeting: MeetingRecord) {
+        guard !meeting.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        let backupURL = meeting.folderURL.appending(
+            path: "transcript-before-retranscription-\(formatter.string(from: Date())).txt"
+        )
+        try? meeting.transcript.write(to: backupURL, atomically: true, encoding: .utf8)
     }
 
     func copyTranscript(_ meeting: MeetingRecord) {
