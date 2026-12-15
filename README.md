@@ -53,15 +53,15 @@ Current Gemini embeddings use `gemini-embedding-001`, the embedding model expose
 
 1. Install dependencies with `npm install`.
 2. Copy `.env.example` to `.env.local` and add provider keys.
-3. Add the Supabase project URL, publishable key (`sb_publishable_...`), secret key (`sb_secret_...`), and the comma-separated `LEETIM_ALLOWED_EMAILS` allowlist.
-4. Create each allowed account under Supabase **Authentication → Users**. Leetim deliberately has no public sign-up route.
+3. Add the Supabase project URL, publishable key (`sb_publishable_...`), and secret key (`sb_secret_...`).
+4. Enable the authentication providers you want users to access. Google sign-in is the primary public entry point; email/password sign-in supports existing Supabase Auth accounts.
 5. Run `npm run test:providers`; all configured providers should answer.
 6. Apply the migrations in `supabase/migrations/`.
 7. Start locally with `npm run dev`.
 
 For Vercel, add the same variables to the Vercel project and redeploy. Supabase Edge Function Secrets are a separate environment and do not configure Next.js routes running on Vercel.
 
-Google sign-in requires the Google provider under Supabase **Authentication → Sign In / Providers**. Under **Authentication → URL Configuration**, set the Site URL to `https://leetim.vercel.app` and add both `http://localhost:3000/auth/callback` and `https://leetim.vercel.app/auth/callback` to the Redirect URLs allow list. Set `NEXT_PUBLIC_SITE_URL=https://leetim.vercel.app` in Vercel. The server still enforces `LEETIM_ALLOWED_EMAILS` after Google authentication.
+Google sign-in requires the Google provider under Supabase **Authentication → Sign In / Providers**. Under **Authentication → URL Configuration**, set the Site URL to `https://leetim.vercel.app` and add both `http://localhost:3000/auth/callback` and `https://leetim.vercel.app/auth/callback` to the Redirect URLs allow list. Set `NEXT_PUBLIC_SITE_URL=https://leetim.vercel.app` in Vercel. Any successfully authenticated user can enter Leetim, while Supabase row-level security keeps each user’s workspace data isolated.
 
 Provider keys and the Supabase secret key are read only by server code. Do not put secrets in variables prefixed with `NEXT_PUBLIC_`; only the Supabase URL and publishable key are intended for the browser.
 

@@ -75,9 +75,9 @@ export function AuthGate() {
   if (auth.loading) return <div className="auth-loading"><span /><span /><span /></div>;
   if (!auth.email) return <main className="auth-page"><section className="auth-card">
     <div className="auth-brand"><span>le</span><i><b /><b /><b /></i><span>tim</span></div>
-    <p className="auth-kicker">Private workspace</p>
-    <h1>Welcome back.</h1>
-    <p>Sign in to your protected AI operations workspace.</p>
+    <p className="auth-kicker">Your AI workspace</p>
+    <h1>Welcome to Leetim.</h1>
+    <p>Sign in to use Leetim’s AI models and keep your conversations, files, and knowledge connected to your account.</p>
     <button className="google-button" onClick={() => void signInWithGoogle()} type="button"><span>G</span> Continue with Google</button>
     <div className="auth-divider"><span>or use your password</span></div>
     <form onSubmit={signIn}>
@@ -86,7 +86,7 @@ export function AuthGate() {
       {error && <div className="auth-error" role="alert">{error}</div>}
       <button disabled={submitting} type="submit">{submitting ? "Signing in…" : "Sign in"}</button>
     </form>
-    <small>Access is restricted to invited accounts.</small>
+    <small>Your workspace remains private to your account.</small>
   </section></main>;
   return <TaskHub accountEmail={auth.email} onSignOut={signOut} />;
 }

@@ -10,20 +10,6 @@ function getAuthClient() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-export function getAllowedEmails() {
-  return new Set(
-    (process.env.LEETIM_ALLOWED_EMAILS ?? "")
-      .split(",")
-      .map((email) => email.trim().toLowerCase())
-      .filter(Boolean),
-  );
-}
-
-export function isAllowedUser(user: User) {
-  const email = user.email?.toLowerCase();
-  return Boolean(email && getAllowedEmails().has(email));
-}
-
 function readCookie(request: Request, name: string) {
   const cookies = request.headers.get("cookie") ?? "";
   for (const item of cookies.split(";")) {
@@ -40,9 +26,9 @@ export function getRequestAccessToken(request: Request) {
 export async function getRequestUser(request: Request) {
   const client = getAuthClient();
   const token = readCookie(request, accessCookie);
-  if (!client || !token || getAllowedEmails().size === 0) return null;
+  if (!client || !token) return null;
   const { data, error } = await client.auth.getUser(token);
-  if (error || !data.user || !isAllowedUser(data.user)) return null;
+  if (error || !data.user) return null;
   return data.user;
 }
 
