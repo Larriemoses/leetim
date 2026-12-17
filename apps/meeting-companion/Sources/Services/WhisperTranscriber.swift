@@ -1,10 +1,5 @@
 import Foundation
 
-struct TranscriptionResult: Sendable {
-    var text: String
-    var segments: [TranscriptSegment]
-}
-
 struct WhisperTranscriber: Sendable {
     static let modelName = "large-v3-turbo-q5_0"
     private static let meaningfulTrackBytes: Int64 = 8_192
@@ -45,6 +40,7 @@ struct WhisperTranscriber: Sendable {
     }
 
     func transcribeStructured(audioURL: URL) async throws -> TranscriptionResult {
+        let startedAt = Date()
         guard let binary = WhisperInstallation.binaryURL else { throw TranscriptionError.binaryMissing }
         guard let model = WhisperInstallation.modelURL else { throw TranscriptionError.modelMissing }
         let folder = audioURL.deletingLastPathComponent()
@@ -75,7 +71,13 @@ struct WhisperTranscriber: Sendable {
         Self.markOverlaps(in: &segments)
         let text = Self.render(segments)
         try text.write(toFile: Self.outputPrefix(for: audioURL) + ".txt", atomically: true, encoding: .utf8)
-        return TranscriptionResult(text: text, segments: segments)
+        return TranscriptionResult(
+            text: text,
+            segments: segments,
+            engineName: Self.modelName,
+            processingTime: Date().timeIntervalSince(startedAt),
+            confidence: nil
+        )
     }
 
     static func render(_ segments: [TranscriptSegment]) -> String {

@@ -5,6 +5,7 @@ struct SettingsView: View {
     @EnvironmentObject private var app: AppModel
     @AppStorage("whisperBinaryPath") private var binaryPath = ""
     @AppStorage("whisperModelPath") private var modelPath = ""
+    @AppStorage("transcriptionEngine") private var transcriptionEngine = TranscriptionEngineChoice.automatic.rawValue
     @AppStorage("useNigerianTranscriptionContext") private var useNigerianContext = true
     @AppStorage("transcriptionVocabulary") private var transcriptionVocabulary = ""
 
@@ -40,6 +41,21 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Local transcription") {
+                Picker("Engine", selection: $transcriptionEngine) {
+                    ForEach(TranscriptionEngineChoice.allCases) { engine in
+                        Text(engine.title).tag(engine.rawValue)
+                    }
+                }
+                if let engine = TranscriptionEngineChoice(rawValue: transcriptionEngine) {
+                    Text(engine.detail).font(.caption).foregroundStyle(.secondary)
+                }
+                if transcriptionEngine != TranscriptionEngineChoice.whisper.rawValue {
+                    LabeledContent("Parakeet model", value: "NVIDIA TDT 0.6B v3 · Core ML")
+                    Text("The Parakeet model downloads on first use, stays on this Mac, and runs through Apple Silicon. Automatic mode falls back to Whisper if Parakeet cannot complete the transcription.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Section("Whisper fallback") {
                 LabeledContent("Status") {
                     Label(
                         WhisperInstallation.isReady ? "Ready" : "Setup required",
@@ -69,7 +85,7 @@ struct SettingsView: View {
                     TextField("whisper-cli path", text: $binaryPath)
                     TextField("Whisper model path", text: $modelPath)
                 }
-                Text("Choose any whisper.cpp .bin model. Leetim automatically detects installed models in Library/Application Support/Leetim/Models.")
+                Text("Choose any whisper.cpp .bin model. Leetim uses it when Whisper is selected or Automatic mode needs a fallback.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Names and local context") {

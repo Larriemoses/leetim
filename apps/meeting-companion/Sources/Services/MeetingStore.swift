@@ -38,7 +38,9 @@ struct MeetingStore: Sendable {
         type: meeting
         date: \(meeting.startedAt.formatted(.iso8601.year().month().day()))
         source: local-recording
-        transcription_model: \(WhisperTranscriber.modelName)
+        transcription_model: \(meeting.transcriptionEngine ?? WhisperTranscriber.modelName)
+        transcription_seconds: \(meeting.transcriptionProcessingTime.map { String(format: "%.2f", $0) } ?? "unknown")
+        transcription_confidence: \(meeting.transcriptionConfidence.map { String(format: "%.3f", $0) } ?? "unknown")
         consent_confirmed: true
         status: unreviewed
         ---

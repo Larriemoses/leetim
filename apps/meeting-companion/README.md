@@ -10,10 +10,10 @@ A consent-forward meeting recorder and local live transcriber. The macOS capture
 ## Requirements
 
 - macOS 15 or later
-- Apple Silicon recommended
+- Apple Silicon required for Parakeet; Whisper remains available as a fallback
 - Full Xcode for app signing and packaging
-- `whisper.cpp` `whisper-cli`
-- `ggml-large-v3-turbo-q5_0.bin` (recommended)
+- Internet access on first Parakeet use so its Core ML assets can be cached locally
+- Optional: `whisper.cpp` `whisper-cli` and `ggml-large-v3-turbo-q5_0.bin`
 
 ## Development
 
@@ -42,7 +42,23 @@ On first recording, macOS asks for **Screen & System Audio Recording** and **Mic
 
 Recordings are stored in `~/Documents/Leetim Meetings/` and are local by default.
 
-## Local Whisper setup
+## Transcription engines
+
+Leetim now has three engine modes under **Settings → Local transcription**:
+
+- **Automatic** — prefers NVIDIA Parakeet TDT 0.6B v3 through FluidAudio/Core ML on Apple Silicon, then falls back to Whisper.
+- **Parakeet** — fast, local English-first transcription with word timings and custom-vocabulary biasing. Model assets download on first use and remain cached locally.
+- **Whisper** — the multilingual and code-switching fallback using `whisper.cpp`.
+
+Every completed meeting records the engine, processing duration and available
+confidence value in its local metadata. This allows the same recording to be
+re-transcribed with another engine and compared before Leetim changes its
+recommended default.
+
+Parakeet is distributed under CC BY 4.0 by NVIDIA. Leetim uses the Apple-native
+FluidAudio runtime, distributed under Apache 2.0.
+
+## Optional local Whisper setup
 
 ```bash
 brew install whisper.cpp
@@ -64,6 +80,9 @@ and Application Support model locations; Settings can override either path.
 - Separate microphone capture
 - Local meeting library
 - Local `whisper.cpp` transcription
+- Apple-native NVIDIA Parakeet v3 transcription through FluidAudio and Core ML
+- Automatic Parakeet-to-Whisper fallback
+- Transcription engine picker and per-meeting engine/performance metadata
 - Automatic Homebrew Whisper and local model discovery
 - Model picker with fast Turbo Q5 and accuracy-first Large V3 Q5 support
 - Nigerian names and places context with a custom vocabulary
@@ -85,7 +104,7 @@ See [CROSS_PLATFORM_ARCHITECTURE.md](CROSS_PLATFORM_ARCHITECTURE.md). The produc
 - Linux — PipeWire with PulseAudio fallback
 
 The UI-facing provisional/final transcript contract is implemented. Connecting it
-to rolling Whisper audio windows is the next milestone; version 0.2.5 still
+to rolling Parakeet audio windows is the next milestone; the current build still
 produces the authoritative transcript after recording stops.
 
 ## Public distribution still required

@@ -115,7 +115,7 @@ private struct MeetingDetailView: View {
             Button("Re-transcribe with active model") { app.retryTranscription(meeting) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Leetim will preserve a backup of the current transcript, then create a new one using \(WhisperInstallation.activeModelName).")
+            Text("Leetim will preserve a backup of the current transcript, then use \(TranscriptionEngineChoice.selected.title).")
         }
     }
 
@@ -130,6 +130,12 @@ private struct MeetingDetailView: View {
                     HStack(spacing: 12) {
                         Label(meeting.startedAt.formatted(date: .long, time: .shortened), systemImage: "calendar")
                         Label(meeting.duration.formattedDuration, systemImage: "clock")
+                        if let engine = meeting.transcriptionEngine {
+                            Label(engine, systemImage: "waveform.badge.magnifyingglass")
+                        }
+                        if let processingTime = meeting.transcriptionProcessingTime {
+                            Label(String(format: "%.1fs processing", processingTime), systemImage: "gauge.with.dots.needle.33percent")
+                        }
                         Label("Private on this Mac", systemImage: "lock.fill")
                     }
                     .font(.caption).foregroundStyle(.secondary)

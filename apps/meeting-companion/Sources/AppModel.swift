@@ -13,7 +13,7 @@ final class AppModel: ObservableObject {
     let capture = MeetingCaptureService()
     let liveTranscript = LiveTranscriptBuffer()
     let launchAtLogin = LaunchAtLoginManager()
-    let transcriber = WhisperTranscriber()
+    let transcriber = TranscriptionCoordinator()
     let store = MeetingStore()
 
     init() {
@@ -31,6 +31,9 @@ final class AppModel: ObservableObject {
                     let result = try await self.transcriber.transcribeStructured(audioURL: meeting.audioURL)
                     meeting.transcript = result.text
                     meeting.transcriptSegments = result.segments
+                    meeting.transcriptionEngine = result.engineName
+                    meeting.transcriptionProcessingTime = result.processingTime
+                    meeting.transcriptionConfidence = result.confidence
                     meeting.transcriptionState = .complete
                     self.store.writeTranscript(meeting)
                 } catch {
@@ -83,6 +86,9 @@ final class AppModel: ObservableObject {
                 let result = try await transcriber.transcribeStructured(audioURL: updated.audioURL)
                 updated.transcript = result.text
                 updated.transcriptSegments = result.segments
+                updated.transcriptionEngine = result.engineName
+                updated.transcriptionProcessingTime = result.processingTime
+                updated.transcriptionConfidence = result.confidence
                 updated.transcriptionState = .complete
                 store.writeTranscript(updated)
             } catch {
