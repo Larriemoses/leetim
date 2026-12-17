@@ -50,12 +50,59 @@ struct SettingsView: View {
                     Text(engine.detail).font(.caption).foregroundStyle(.secondary)
                 }
                 if transcriptionEngine != TranscriptionEngineChoice.whisper.rawValue {
-                    LabeledContent("Parakeet model", value: "NVIDIA TDT 0.6B v3 · Core ML")
+                    LabeledContent("Parakeet model") {
+                        Label(
+                            ParakeetTranscriber.isReady ? "Ready" : "Download required",
+                            systemImage: ParakeetTranscriber.isReady ? "checkmark.circle.fill" : "arrow.down.circle"
+                        )
+                        .foregroundStyle(ParakeetTranscriber.isReady ? .green : .orange)
+                    }
+                    if !ParakeetTranscriber.isReady {
+                        Button {
+                            app.prepareParakeet()
+                        } label: {
+                            if app.isPreparingParakeet {
+                                HStack { ProgressView().controlSize(.small); Text("Downloading Parakeet…") }
+                            } else {
+                                Label("Download Parakeet", systemImage: "arrow.down.circle")
+                            }
+                        }
+                        .disabled(app.isPreparingParakeet)
+                    }
+                    if let error = app.parakeetPreparationError {
+                        Text(error).font(.caption).foregroundStyle(.red)
+                    }
                     Text("The Parakeet model downloads on first use, stays on this Mac, and runs through Apple Silicon. Automatic mode falls back to Whisper if Parakeet cannot complete the transcription.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Section("Whisper fallback") {
+            if transcriptionEngine == TranscriptionEngineChoice.whisper.rawValue {
+                Section("Whisper model") { whisperConfiguration }
+            } else if transcriptionEngine == TranscriptionEngineChoice.automatic.rawValue {
+                Section("Optional fallback") {
+                    DisclosureGroup("Configure Whisper fallback") { whisperConfiguration }
+                }
+            }
+            Section("Names and local context") {
+                Toggle("Improve Nigerian names and places", isOn: $useNigerianContext)
+                TextField(
+                    "Custom names, organisations or technical terms",
+                    text: $transcriptionVocabulary,
+                    axis: .vertical
+                )
+                .lineLimit(3...6)
+                Text("Separate terms with commas or new lines. Leetim uses these spellings to guide recognition without uploading the recording.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Privacy") {
+                LabeledContent("Recording location", value: MeetingStore.rootURL.path)
+                Text("Leetim never starts a recording without confirmation and keeps recordings local by default.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }.padding(20)
+    }
+
+    @ViewBuilder private var whisperConfiguration: some View {
                 LabeledContent("Status") {
                     Label(
                         WhisperInstallation.isReady ? "Ready" : "Setup required",
@@ -87,24 +134,6 @@ struct SettingsView: View {
                 }
                 Text("Choose any whisper.cpp .bin model. Leetim uses it when Whisper is selected or Automatic mode needs a fallback.")
                     .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Names and local context") {
-                Toggle("Improve Nigerian names and places", isOn: $useNigerianContext)
-                TextField(
-                    "Custom names, organisations or technical terms",
-                    text: $transcriptionVocabulary,
-                    axis: .vertical
-                )
-                .lineLimit(3...6)
-                Text("Separate terms with commas or new lines. Leetim uses these spellings to guide recognition without uploading the recording.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Privacy") {
-                LabeledContent("Recording location", value: MeetingStore.rootURL.path)
-                Text("Leetim never starts a recording without confirmation and keeps recordings local by default.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }.padding(20)
     }
 
     private var modelSelection: Binding<String> {

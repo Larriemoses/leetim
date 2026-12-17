@@ -41,6 +41,10 @@ actor TranscriptionCoordinator {
     private let whisper = WhisperTranscriber()
     private let parakeet = ParakeetTranscriber()
 
+    func prepareParakeet() async throws {
+        try await parakeet.prepare()
+    }
+
     func transcribeStructured(audioURL: URL) async throws -> TranscriptionResult {
         switch TranscriptionEngineChoice.selected {
         case .whisper:

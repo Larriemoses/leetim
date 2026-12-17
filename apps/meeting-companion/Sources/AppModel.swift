@@ -9,11 +9,15 @@ final class AppModel: ObservableObject {
     @Published var consentConfirmed = false
     @Published var notice: String?
     @Published var libraryNotice: String?
+    @Published var isPreparingParakeet = false
+    @Published var parakeetPreparationError: String?
+    @Published var summarizingMeetingIDs: Set<UUID> = []
 
     let capture = MeetingCaptureService()
     let liveTranscript = LiveTranscriptBuffer()
     let launchAtLogin = LaunchAtLoginManager()
     let transcriber = TranscriptionCoordinator()
+    let summarizer = MeetingSummarizer()
     let store = MeetingStore()
 
     init() {
@@ -65,6 +69,21 @@ final class AppModel: ObservableObject {
         liveTranscript.finish()
     }
 
+    func prepareParakeet() {
+        guard !isPreparingParakeet else { return }
+        isPreparingParakeet = true
+        parakeetPreparationError = nil
+        Task { @MainActor in
+            do {
+                try await transcriber.prepareParakeet()
+                showLibraryNotice("Parakeet is ready")
+            } catch {
+                parakeetPreparationError = error.localizedDescription
+            }
+            isPreparingParakeet = false
+        }
+    }
+
     func delete(_ meeting: MeetingRecord) {
         store.delete(meeting)
         meetings.removeAll { $0.id == meeting.id }
@@ -96,6 +115,24 @@ final class AppModel: ObservableObject {
             }
             replace(updated)
             store.save(updated)
+        }
+    }
+
+    func generateInsights(for meeting: MeetingRecord) {
+        guard !summarizingMeetingIDs.contains(meeting.id) else { return }
+        summarizingMeetingIDs.insert(meeting.id)
+        Task { @MainActor in
+            var updated = meeting
+            do {
+                updated.insights = try await summarizer.summarize(updated)
+                replace(updated)
+                store.save(updated)
+                store.writeTranscript(updated)
+                showLibraryNotice("Meeting overview generated")
+            } catch {
+                showLibraryNotice(error.localizedDescription)
+            }
+            summarizingMeetingIDs.remove(meeting.id)
         }
     }
 

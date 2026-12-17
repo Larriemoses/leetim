@@ -47,9 +47,33 @@ struct MeetingStore: Sendable {
 
         # \(meeting.title)
 
+        \(insightsMarkdown(meeting.insights))
+
         \(meeting.transcript)
         """
         try? markdown.write(to: meeting.folderURL.appending(path: "transcript.md"), atomically: true, encoding: .utf8)
+    }
+
+    private func insightsMarkdown(_ insights: MeetingInsights?) -> String {
+        guard let insights else { return "" }
+        func list(_ values: [String]) -> String {
+            values.isEmpty ? "- None recorded" : values.map { "- \($0)" }.joined(separator: "\n")
+        }
+        return """
+        ## Meeting overview
+
+        \(insights.overview)
+
+        **Topics**
+        \(list(insights.topics))
+
+        **Decisions**
+        \(list(insights.decisions))
+
+        **Action items**
+        \(list(insights.actionItems))
+
+        """
     }
 
     func delete(_ meeting: MeetingRecord) { try? FileManager.default.removeItem(at: meeting.folderURL) }

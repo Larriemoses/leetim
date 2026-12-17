@@ -13,6 +13,7 @@ A consent-forward meeting recorder and local live transcriber. The macOS capture
 - Apple Silicon required for Parakeet; Whisper remains available as a fallback
 - Full Xcode for app signing and packaging
 - Internet access on first Parakeet use so its Core ML assets can be cached locally
+- Optional: Apple Intelligence on macOS 26 or later for private on-device meeting summaries
 - Optional: `whisper.cpp` `whisper-cli` and `ggml-large-v3-turbo-q5_0.bin`
 
 ## Development
@@ -50,6 +51,10 @@ Leetim now has three engine modes under **Settings → Local transcription**:
 - **Parakeet** — fast, local English-first transcription with word timings and custom-vocabulary biasing. Model assets download on first use and remain cached locally.
 - **Whisper** — the multilingual and code-switching fallback using `whisper.cpp`.
 
+Parakeet does not use a `.bin` file. Choose **Download Parakeet** in Settings
+and Leetim manages its Core ML assets. The file picker appears only when
+configuring the optional Whisper fallback.
+
 Every completed meeting records the engine, processing duration and available
 confidence value in its local metadata. This allows the same recording to be
 re-transcribed with another engine and compared before Leetim changes its
@@ -83,6 +88,7 @@ and Application Support model locations; Settings can override either path.
 - Apple-native NVIDIA Parakeet v3 transcription through FluidAudio and Core ML
 - Automatic Parakeet-to-Whisper fallback
 - Transcription engine picker and per-meeting engine/performance metadata
+- One-click Parakeet download with separate Whisper fallback configuration
 - Automatic Homebrew Whisper and local model discovery
 - Model picker with fast Turbo Q5 and accuracy-first Large V3 Q5 support
 - Nigerian names and places context with a custom vocabulary
@@ -94,6 +100,8 @@ and Application Support model locations; Settings can override either path.
 - Copy, Markdown export and plain-text export
 - Leetim-branded library and menu-bar experience
 - Markdown transcript export
+- Instant local meeting analytics: duration, word count, turns, interruptions, talk-time share and frequent themes
+- Private on-device AI overview, topics, decisions and action items through Apple Intelligence when available
 
 ## Cross-platform product
 

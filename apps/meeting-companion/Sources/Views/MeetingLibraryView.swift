@@ -101,6 +101,7 @@ private struct MeetingDetailView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 header
+                overviewCard
                 transcriptContent
             }
             .padding(28)
@@ -172,6 +173,85 @@ private struct MeetingDetailView: View {
     private var isTranscribing: Bool {
         if case .transcribing = meeting.transcriptionState { return true }
         return false
+    }
+
+    private var overviewCard: some View {
+        let analytics = MeetingAnalytics(meeting: meeting)
+        return VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Meeting overview").font(.title2.bold())
+                    Text("A quick briefing before you read the transcript")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    app.generateInsights(for: meeting)
+                } label: {
+                    if app.summarizingMeetingIDs.contains(meeting.id) {
+                        HStack { ProgressView().controlSize(.small); Text("Summarizing…") }
+                    } else {
+                        Label(meeting.insights == nil ? "Generate AI overview" : "Refresh overview", systemImage: "sparkles")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.mint)
+                .disabled(meeting.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || app.summarizingMeetingIDs.contains(meeting.id))
+            }
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 138), spacing: 10)], alignment: .leading, spacing: 10) {
+                metric("Duration", meeting.duration.formattedDuration, icon: "clock")
+                metric("Words", analytics.wordCount.formatted(), icon: "text.word.spacing")
+                metric("Turns", analytics.speakerTurns.formatted(), icon: "person.2")
+                metric("Interruptions", analytics.interruptions.formatted(), icon: "waveform.badge.exclamationmark")
+                if let share = analytics.yourTalkShare {
+                    metric("Your talk time", "\(share)%", icon: "chart.pie")
+                }
+            }
+
+            if let insights = meeting.insights {
+                Text(insights.overview).font(.body).lineSpacing(5).textSelection(.enabled)
+                if !insights.topics.isEmpty {
+                    insightSection("Key topics", values: insights.topics, icon: "tag")
+                }
+                if !insights.decisions.isEmpty {
+                    insightSection("Decisions", values: insights.decisions, icon: "checkmark.seal")
+                }
+                if !insights.actionItems.isEmpty {
+                    insightSection("Action items", values: insights.actionItems, icon: "checklist")
+                }
+                Text("Generated \(insights.generatedAt.formatted(date: .abbreviated, time: .shortened)) · \(insights.provider)")
+                    .font(.caption2).foregroundStyle(.tertiary)
+            } else {
+                let topics = analytics.topics
+                Text(topics.isEmpty
+                    ? "Generate a private AI overview to extract the discussion, decisions and action items."
+                    : "Frequent themes: \(topics.joined(separator: ", ")).")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(22)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.08)))
+    }
+
+    private func metric(_ title: String, _ value: String, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(title, systemImage: icon).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.headline).monospacedDigit()
+        }
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func insightSection(_ title: String, values: [String], icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Label(title, systemImage: icon).font(.headline)
+            ForEach(values, id: \.self) { value in
+                Text("•  \(value)").textSelection(.enabled)
+            }
+        }
     }
 
     @ViewBuilder private var transcriptContent: some View {

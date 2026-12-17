@@ -19,6 +19,7 @@ struct MeetingRecord: Identifiable, Codable, Hashable, Sendable {
     var transcriptionEngine: String? = nil
     var transcriptionProcessingTime: TimeInterval? = nil
     var transcriptionConfidence: Float? = nil
+    var insights: MeetingInsights? = nil
     var transcriptionState: TranscriptionState
 
     var folderURL: URL { URL(fileURLWithPath: folderPath, isDirectory: true) }

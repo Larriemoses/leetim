@@ -6,6 +6,13 @@ actor ParakeetTranscriber {
     private static let meaningfulTrackBytes: Int64 = 8_192
     private var loadedModels: AsrModels?
 
+    static var isReady: Bool {
+        AsrModels.modelsExist(
+            at: AsrModels.defaultCacheDirectory(for: .v3),
+            version: .v3
+        )
+    }
+
     enum TranscriptionError: LocalizedError {
         case unsupportedPlatform
         case noUsableAudio
@@ -65,6 +72,10 @@ actor ParakeetTranscriber {
             confidence: confidence
         )
         #endif
+    }
+
+    func prepare() async throws {
+        _ = try await models()
     }
 
     private func models() async throws -> AsrModels {
