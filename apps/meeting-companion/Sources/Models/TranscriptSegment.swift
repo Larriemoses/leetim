@@ -22,6 +22,11 @@ struct TranscriptSegment: Identifiable, Codable, Hashable, Sendable {
     var text: String
     var fillerWords: [String]
     var overlapsAnotherSpeaker: Bool
+    var speakerLabel: String? = nil
+
+    var displaySpeaker: String {
+        speakerLabel ?? speaker.displayName
+    }
 
     var timestamp: String {
         let totalSeconds = startMilliseconds / 1_000

@@ -1,12 +1,23 @@
 import Foundation
 
 struct MeetingInsights: Codable, Hashable, Sendable {
+    var headline: String? = nil
+    var meetingType: String? = nil
     var overview: String
     var topics: [String]
     var decisions: [String]
     var actionItems: [String]
+    var keyOutcome: String? = nil
     var generatedAt: Date
     var provider: String
+}
+
+struct SpeakerAnalytics: Identifiable, Hashable, Sendable {
+    var id: String { name }
+    var name: String
+    var milliseconds: Int
+    var turns: Int
+    var share: Int
 }
 
 struct MeetingAnalytics: Sendable {
@@ -16,6 +27,7 @@ struct MeetingAnalytics: Sendable {
     var fillerWords: Int
     var topics: [String]
     var yourTalkShare: Int?
+    var speakers: [SpeakerAnalytics]
 
     init(meeting: MeetingRecord) {
         let segments = meeting.transcriptSegments ?? []
@@ -33,6 +45,20 @@ struct MeetingAnalytics: Sendable {
             .reduce(0) { $0 + max(0, $1.endMilliseconds - $1.startMilliseconds) }
         let total = yourTime + meetingTime
         yourTalkShare = total > 0 ? Int((Double(yourTime) / Double(total) * 100).rounded()) : nil
+
+        let grouped = Dictionary(grouping: segments, by: \.displaySpeaker)
+        let labelledDuration = grouped.values.flatMap { $0 }.reduce(0) {
+            $0 + max(0, $1.endMilliseconds - $1.startMilliseconds)
+        }
+        speakers = grouped.map { name, turns in
+            let duration = turns.reduce(0) { $0 + max(0, $1.endMilliseconds - $1.startMilliseconds) }
+            return SpeakerAnalytics(
+                name: name,
+                milliseconds: duration,
+                turns: turns.count,
+                share: labelledDuration > 0 ? Int((Double(duration) / Double(labelledDuration) * 100).rounded()) : 0
+            )
+        }.sorted { $0.milliseconds > $1.milliseconds }
     }
 
     private static func words(in text: String) -> [String] {

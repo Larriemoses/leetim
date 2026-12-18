@@ -63,3 +63,34 @@ import Testing
 
     #expect(meeting.insights == nil)
 }
+
+@Test func meetingReportExportsAsPDF() throws {
+    let meeting = MeetingRecord(
+        id: UUID(),
+        title: "Weekly cloud review",
+        startedAt: Date(timeIntervalSince1970: 0),
+        endedAt: Date(timeIntervalSince1970: 1_800),
+        folderPath: "/tmp/weekly-cloud-review",
+        audioFilename: "meeting.wav",
+        transcript: "[00:00] Speaker 1\nWe reviewed the migration plan and approved the next deployment.",
+        insights: MeetingInsights(
+            headline: "Cloud migration review and deployment decision",
+            meetingType: "Weekly team meeting",
+            overview: "The team reviewed migration progress and agreed on the next deployment.",
+            topics: ["Cloud migration"],
+            decisions: ["Proceed with the next deployment"],
+            actionItems: ["Engineering prepares the release"],
+            keyOutcome: "The deployment can proceed.",
+            generatedAt: Date(timeIntervalSince1970: 1_800),
+            provider: "Test"
+        ),
+        transcriptionState: .complete
+    )
+    let url = FileManager.default.temporaryDirectory.appending(path: "leetim-report-\(UUID()).pdf")
+
+    try MeetingPDFExporter.write(meeting, to: url, includeTranscript: true)
+    let data = try Data(contentsOf: url)
+
+    #expect(data.starts(with: Data("%PDF".utf8)))
+    #expect(data.count > 1_000)
+}

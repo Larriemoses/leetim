@@ -40,24 +40,35 @@ struct TranscriptionResult: Sendable {
 actor TranscriptionCoordinator {
     private let whisper = WhisperTranscriber()
     private let parakeet = ParakeetTranscriber()
+    private let diarizer = SpeakerDiarizer()
 
     func prepareParakeet() async throws {
         try await parakeet.prepare()
     }
 
     func transcribeStructured(audioURL: URL) async throws -> TranscriptionResult {
-        switch TranscriptionEngineChoice.selected {
+        let result: TranscriptionResult = switch TranscriptionEngineChoice.selected {
         case .whisper:
-            return try await whisper.transcribeStructured(audioURL: audioURL)
+            try await whisper.transcribeStructured(audioURL: audioURL)
         case .parakeet:
-            return try await parakeet.transcribeStructured(audioURL: audioURL)
+            try await parakeet.transcribeStructured(audioURL: audioURL)
         case .automatic:
-            do {
-                return try await parakeet.transcribeStructured(audioURL: audioURL)
-            } catch {
-                guard WhisperInstallation.isReady else { throw error }
-                return try await whisper.transcribeStructured(audioURL: audioURL)
-            }
+            try await automaticTranscription(audioURL: audioURL)
+        }
+        let systemAudio = audioURL.deletingLastPathComponent().appending(path: "system-audio.m4a")
+        let labelled = await diarizer.label(result.segments, systemAudioURL: systemAudio)
+        var enriched = result
+        enriched.segments = labelled
+        enriched.text = WhisperTranscriber.render(labelled)
+        return enriched
+    }
+
+    private func automaticTranscription(audioURL: URL) async throws -> TranscriptionResult {
+        do {
+            return try await parakeet.transcribeStructured(audioURL: audioURL)
+        } catch {
+            guard WhisperInstallation.isReady else { throw error }
+            return try await whisper.transcribeStructured(audioURL: audioURL)
         }
     }
 }

@@ -45,6 +45,9 @@ final class AppModel: ObservableObject {
                 }
                 self.replace(meeting)
                 self.store.save(meeting)
+                if case .complete = meeting.transcriptionState {
+                    self.generateInsights(for: meeting)
+                }
             }
         }
     }
@@ -115,6 +118,9 @@ final class AppModel: ObservableObject {
             }
             replace(updated)
             store.save(updated)
+            if case .complete = updated.transcriptionState {
+                generateInsights(for: updated)
+            }
         }
     }
 
@@ -168,6 +174,37 @@ final class AppModel: ObservableObject {
         } catch {
             showLibraryNotice("Export failed: \(error.localizedDescription)")
         }
+    }
+
+    func exportPDF(_ meeting: MeetingRecord, includeTranscript: Bool) {
+        let panel = NSSavePanel()
+        panel.title = includeTranscript ? "Export meeting report and transcript" : "Export meeting minutes"
+        let suffix = includeTranscript ? "-full-report.pdf" : "-minutes.pdf"
+        panel.nameFieldStringValue = sanitizedFilename(meeting.title) + suffix
+        panel.allowedContentTypes = [.pdf]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try MeetingPDFExporter.write(meeting, to: url, includeTranscript: includeTranscript)
+            showLibraryNotice("PDF exported")
+        } catch {
+            showLibraryNotice("PDF export failed: \(error.localizedDescription)")
+        }
+    }
+
+    func renameSpeaker(_ meeting: MeetingRecord, from oldName: String, to newName: String) {
+        let clean = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, var segments = meeting.transcriptSegments else { return }
+        for index in segments.indices where segments[index].displaySpeaker == oldName {
+            segments[index].speakerLabel = clean
+        }
+        var updated = meeting
+        updated.transcriptSegments = segments
+        updated.transcript = WhisperTranscriber.render(segments)
+        updated.insights = nil
+        replace(updated)
+        store.save(updated)
+        store.writeTranscript(updated)
+        showLibraryNotice("Speaker renamed")
     }
 
     func rename(_ meeting: MeetingRecord, title: String) {

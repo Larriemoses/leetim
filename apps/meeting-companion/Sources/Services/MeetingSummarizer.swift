@@ -43,8 +43,9 @@ struct MeetingSummarizer: Sendable {
             """)
         let prompt = """
             Summarize this meeting as JSON with exactly these keys:
-            {"overview":"2-4 concise sentences","topics":["topic"],"decisions":["decision"],"actionItems":["owner and task if stated"]}
+            {"headline":"specific one-line description of what the meeting was about","meetingType":"best factual category such as weekly team meeting, client call, class or planning session","overview":"a useful 4-7 sentence executive briefing covering the purpose, major discussion, progress, concerns and outcome","topics":["specific topic"],"decisions":["decision"],"actionItems":["owner and task if stated"],"keyOutcome":"the main resolution or next direction, or empty string"}
             Use empty arrays when the transcript contains no explicit decision or action item.
+            Preserve speaker labels exactly as written. Mention the leading speaker only when the transcript supports it.
 
             Meeting title: \(meeting.title)
             Recorded: \(meeting.startedAt.formatted(date: .long, time: .shortened))
@@ -56,19 +57,25 @@ struct MeetingSummarizer: Sendable {
         let response = try await session.respond(to: prompt)
         guard let data = Self.jsonData(from: response.content) else { throw SummaryError.invalidResponse }
         struct Payload: Decodable {
+            var headline: String
+            var meetingType: String
             var overview: String
             var topics: [String]
             var decisions: [String]
             var actionItems: [String]
+            var keyOutcome: String
         }
         guard let payload = try? JSONDecoder().decode(Payload.self, from: data) else {
             throw SummaryError.invalidResponse
         }
         return MeetingInsights(
+            headline: payload.headline,
+            meetingType: payload.meetingType,
             overview: payload.overview,
             topics: payload.topics,
             decisions: payload.decisions,
             actionItems: payload.actionItems,
+            keyOutcome: payload.keyOutcome.isEmpty ? nil : payload.keyOutcome,
             generatedAt: Date(),
             provider: "Apple Intelligence · on device"
         )

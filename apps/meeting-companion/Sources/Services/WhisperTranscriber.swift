@@ -83,7 +83,7 @@ struct WhisperTranscriber: Sendable {
     static func render(_ segments: [TranscriptSegment]) -> String {
         segments.map { segment in
             let overlap = segment.overlapsAnotherSpeaker ? " · overlap/interruption" : ""
-            return "[\(segment.timestamp)] \(segment.speaker.displayName)\(overlap)\n\(segment.text)"
+            return "[\(segment.timestamp)] \(segment.displaySpeaker)\(overlap)\n\(segment.text)"
         }.joined(separator: "\n\n")
     }
 

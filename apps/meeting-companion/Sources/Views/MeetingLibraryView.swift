@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 struct MeetingLibraryView: View {
@@ -87,10 +88,14 @@ private struct MeetingRow: View {
 }
 
 private struct MeetingDetailView: View {
+    private enum Section: String, CaseIterable { case overview = "Overview"; case transcript = "Transcript" }
     @EnvironmentObject private var app: AppModel
     let meeting: MeetingRecord
     @State private var title: String
     @State private var showingRetranscriptionConfirmation = false
+    @State private var selectedSection: Section = .overview
+    @State private var speakerToRename: String?
+    @State private var speakerNameDraft = ""
 
     init(meeting: MeetingRecord) {
         self.meeting = meeting
@@ -101,8 +106,12 @@ private struct MeetingDetailView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 header
-                overviewCard
-                transcriptContent
+                Picker("Meeting section", selection: $selectedSection) {
+                    ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 360)
+                if selectedSection == .overview { overviewDashboard } else { transcriptContent }
             }
             .padding(28)
             .frame(maxWidth: 1_080)
@@ -117,6 +126,25 @@ private struct MeetingDetailView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Leetim will preserve a backup of the current transcript, then use \(TranscriptionEngineChoice.selected.title).")
+        }
+        .sheet(isPresented: Binding(
+            get: { speakerToRename != nil },
+            set: { if !$0 { speakerToRename = nil } }
+        )) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Name this speaker").font(.title2.bold())
+                Text("Every matching \(speakerToRename ?? "speaker") turn in this meeting will be updated.")
+                    .foregroundStyle(.secondary)
+                TextField("Speaker name", text: $speakerNameDraft)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { speakerToRename = nil }
+                    Button("Save") {
+                        if let oldName = speakerToRename { app.renameSpeaker(meeting, from: oldName, to: speakerNameDraft) }
+                        speakerToRename = nil
+                    }.buttonStyle(.borderedProminent)
+                }
+            }.padding(24).frame(width: 460)
         }
     }
 
@@ -149,6 +177,9 @@ private struct MeetingDetailView: View {
                 Button { app.copyTranscript(meeting) } label: { Label("Copy", systemImage: "doc.on.doc") }
                     .buttonStyle(.borderedProminent).tint(.cyan)
                 Menu {
+                    Button("Meeting minutes PDF") { app.exportPDF(meeting, includeTranscript: false) }
+                    Button("Full report + transcript PDF") { app.exportPDF(meeting, includeTranscript: true) }
+                    Divider()
                     Button("Markdown document") { app.exportTranscript(meeting, asMarkdown: true) }
                     Button("Plain text document") { app.exportTranscript(meeting, asMarkdown: false) }
                 } label: { Label("Export", systemImage: "square.and.arrow.up") }
@@ -175,13 +206,13 @@ private struct MeetingDetailView: View {
         return false
     }
 
-    private var overviewCard: some View {
+    private var overviewDashboard: some View {
         let analytics = MeetingAnalytics(meeting: meeting)
-        return VStack(alignment: .leading, spacing: 18) {
+        return VStack(alignment: .leading, spacing: 16) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Meeting overview").font(.title2.bold())
-                    Text("A quick briefing before you read the transcript")
+                    Text(meeting.insights?.headline ?? "Meeting intelligence").font(.title2.bold())
+                    Text(meeting.insights?.meetingType ?? "Generate the briefing to identify this meeting")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -199,40 +230,76 @@ private struct MeetingDetailView: View {
                 .disabled(meeting.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || app.summarizingMeetingIDs.contains(meeting.id))
             }
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 138), spacing: 10)], alignment: .leading, spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 10)], alignment: .leading, spacing: 10) {
                 metric("Duration", meeting.duration.formattedDuration, icon: "clock")
+                metric("Speakers", analytics.speakers.count.formatted(), icon: "person.3")
                 metric("Words", analytics.wordCount.formatted(), icon: "text.word.spacing")
                 metric("Turns", analytics.speakerTurns.formatted(), icon: "person.2")
                 metric("Interruptions", analytics.interruptions.formatted(), icon: "waveform.badge.exclamationmark")
-                if let share = analytics.yourTalkShare {
-                    metric("Your talk time", "\(share)%", icon: "chart.pie")
+                metric("Filler words", analytics.fillerWords.formatted(), icon: "ellipsis.bubble")
+            }
+
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Label("Executive brief", systemImage: "text.alignleft").font(.headline)
+                    if let insights = meeting.insights {
+                        Text(insights.overview).font(.body).lineSpacing(5).textSelection(.enabled)
+                        if let outcome = insights.keyOutcome, !outcome.isEmpty {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("KEY OUTCOME").font(.caption2.bold()).tracking(1.2).foregroundStyle(.mint)
+                                Text(outcome).font(.headline)
+                            }.padding(13).frame(maxWidth: .infinity, alignment: .leading)
+                                .background(.mint.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                        }
+                    } else {
+                        Text("Generate a private overview to understand what happened, what was decided and what needs to happen next.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .padding(20).frame(maxWidth: .infinity, minHeight: 230, alignment: .topLeading)
+                .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 18))
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Speaker participation", systemImage: "chart.bar.xaxis").font(.headline)
+                    if analytics.speakers.isEmpty {
+                        Text("Speaker data will appear after diarization.").foregroundStyle(.secondary)
+                    } else {
+                        Chart(analytics.speakers.prefix(8)) { speaker in
+                            BarMark(x: .value("Share", speaker.share), y: .value("Speaker", speaker.name))
+                                .foregroundStyle(.mint.gradient)
+                                .annotation(position: .trailing) { Text("\(speaker.share)%").font(.caption2) }
+                        }
+                        .chartXAxis { AxisMarks(position: .bottom) }
+                        .frame(height: max(150, CGFloat(analytics.speakers.prefix(8).count) * 34))
+                    }
+                }
+                .padding(20).frame(maxWidth: .infinity, minHeight: 230, alignment: .topLeading)
+                .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 18))
             }
 
             if let insights = meeting.insights {
-                Text(insights.overview).font(.body).lineSpacing(5).textSelection(.enabled)
-                if !insights.topics.isEmpty {
-                    insightSection("Key topics", values: insights.topics, icon: "tag")
-                }
-                if !insights.decisions.isEmpty {
-                    insightSection("Decisions", values: insights.decisions, icon: "checkmark.seal")
-                }
-                if !insights.actionItems.isEmpty {
-                    insightSection("Action items", values: insights.actionItems, icon: "checklist")
+                HStack(alignment: .top, spacing: 16) {
+                    insightPanel("Topics discussed", values: insights.topics, icon: "tag")
+                    insightPanel("Decisions", values: insights.decisions, icon: "checkmark.seal")
+                    insightPanel("Action items", values: insights.actionItems, icon: "checklist")
                 }
                 Text("Generated \(insights.generatedAt.formatted(date: .abbreviated, time: .shortened)) · \(insights.provider)")
                     .font(.caption2).foregroundStyle(.tertiary)
-            } else {
-                let topics = analytics.topics
-                Text(topics.isEmpty
-                    ? "Generate a private AI overview to extract the discussion, decisions and action items."
-                    : "Frequent themes: \(topics.joined(separator: ", ")).")
-                    .foregroundStyle(.secondary)
             }
         }
         .padding(22)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.08)))
+    }
+
+    private func insightPanel(_ title: String, values: [String], icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: icon).font(.headline)
+            if values.isEmpty { Text("None explicitly recorded").foregroundStyle(.secondary) }
+            ForEach(values, id: \.self) { Text("•  \($0)").textSelection(.enabled) }
+        }
+        .padding(18).frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
+        .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 16))
     }
 
     private func metric(_ title: String, _ value: String, icon: String) -> some View {
@@ -280,9 +347,12 @@ private struct MeetingDetailView: View {
         case .complete:
             if let segments = meeting.transcriptSegments, !segments.isEmpty {
                 ForEach(segments) { segment in
-                    TranscriptTurnCard(segment: segment) { corrected in
+                    TranscriptTurnCard(segment: segment, onSave: { corrected in
                         app.correctSegment(meeting, segmentID: segment.id, text: corrected)
-                    }
+                    }, onRenameSpeaker: {
+                        speakerToRename = segment.displaySpeaker
+                        speakerNameDraft = segment.displaySpeaker
+                    })
                 }
             } else {
                 Text(meeting.transcript)
@@ -303,6 +373,7 @@ private struct MeetingDetailView: View {
 private struct TranscriptTurnCard: View {
     let segment: TranscriptSegment
     let onSave: (String) -> Void
+    let onRenameSpeaker: () -> Void
     @State private var isEditing = false
     @State private var draft = ""
 
@@ -317,7 +388,7 @@ private struct TranscriptTurnCard: View {
             .frame(width: 38, height: 38)
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 8) {
-                    Text(segment.speaker.displayName).font(.headline)
+                    Text(segment.displaySpeaker).font(.headline)
                     Text(segment.timestamp).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     if segment.overlapsAnotherSpeaker {
                         Label("Interruption", systemImage: "arrow.triangle.branch").foregroundStyle(.orange)
@@ -335,6 +406,8 @@ private struct TranscriptTurnCard: View {
                         Label("Correct", systemImage: "pencil")
                     }
                     .buttonStyle(.borderless)
+                    Button(action: onRenameSpeaker) { Label("Name speaker", systemImage: "person.text.rectangle") }
+                        .buttonStyle(.borderless)
                 }
                 Text(segment.text)
                     .font(.system(.body, design: .rounded)).lineSpacing(5).textSelection(.enabled)

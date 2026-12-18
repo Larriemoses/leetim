@@ -102,6 +102,10 @@ and Application Support model locations; Settings can override either path.
 - Markdown transcript export
 - Instant local meeting analytics: duration, word count, turns, interruptions, talk-time share and frequent themes
 - Private on-device AI overview, topics, decisions and action items through Apple Intelligence when available
+- Offline multi-speaker diarization through FluidAudio's VBx pipeline, with stable Speaker 1/Speaker 2 labels within a meeting
+- Rename detected speakers and apply the name to every matching turn
+- Overview-first meeting dashboard with participation analytics
+- Meeting-minutes PDF and full report PDF with the transcript appended
 
 ## Cross-platform product
 
